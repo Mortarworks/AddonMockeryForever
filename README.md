@@ -1,0 +1,233 @@
+# Addon Mockery Forever
+
+A fake World of Warcraft **Forever** game client for building addons without the game: Lua (via
+fengari) in Node.js. It loads an addon from its `.toc` and then does one of three things:
+
+- **Test run:** plays a scenario and writes `ui-preview.html`, a page of scenes. Each scene is a whole
+  fake game screen with the addon's windows where the code put them.
+- **Live:** keeps the game running and serves a page where you click, type and run slash commands
+  yourself. The real addon code answers, and editing the addon's files reloads it on its own.
+- **MCP:** an AI assistant (any MCP client) drives the live game with tools (`src\mcp.js`), and whoever has the page
+  open sees every step.
+
+It knows **Forever's real API**: Blizzard's own API documentation and UI code for the installed game
+version, downloaded on first use and kept up to date (see "Forever's API" below). The look is our
+own drawing in a classic WoW style, not the game's art. Forever only: its API, bag and bank layout,
+level 60.
+
+**Needs:** Node.js. Nothing else: Lua comes with it (`src\node_modules`), and everything downloaded
+(API docs, icons) is fetched over plain HTTPS. It works from any folder on any Windows PC, and finds
+the WoW install by itself.
+
+## Getting started
+
+1. **Install Node.js** from https://nodejs.org (the LTS one). That's the only thing you need.
+2. **Download** `AddonMockeryForever-x.y.z.zip` from the
+   [Releases page](https://github.com/generalwrex/AddonMockeryForever/releases) and unzip it anywhere
+   (not inside the game's AddOns folder).
+3. **Run `Addon Mockery Forever.exe`.** It isn't signed, so Windows may warn you the first time:
+   "More info", then "Run anyway".
+4. **Click "Add an addon..."** and pick your addon's folder (the one with the `.toc`). It's linked,
+   not moved, so you keep editing it where it is.
+5. **Tick it and click Start.** Your browser opens the fake game screen with your addon loaded.
+   Click its windows, type slash commands in the box on the right, fire events, and watch the Log
+   for errors and calls that don't exist in Forever. Save a file and the page reloads with the change.
+
+The first start downloads Blizzard's API docs for Forever (about 27 MB, once; later only what changed).
+
+No exe? From the folder: `node src\addonmock.js <AddonName> --live --open`.
+
+## Addon Mockery Forever.exe (double-click)
+
+The launcher window lists the addons in the `Addons` folder:
+
+- **Start:** tick one or more and click it. The fake game starts and the page opens in your browser.
+- **Stop:** the same button, or close the window. Double-clicking an addon starts just that one.
+- **Add an addon...:** links an addon folder in. It opens in Forever's `Interface\AddOns`, found
+  from the registry, the addons already linked, or the usual install folders.
+- **Addons folder:** opens the folder.
+
+The last ticks are remembered in `launcher-last.txt`. Source: `src\launcher\Launcher.cs`, built by
+`src\launcher\build.ps1` with Windows' own C# compiler; `src\launcher\make-icon.ps1` draws the icon.
+
+**close-all.bat** (double-click) closes every Addon Mockery Forever window and stops every fake game,
+which frees their ports. The MCP server is left alone, but the games it started get stopped.
+
+## The Addons folder
+
+`Addons\` works like the game's `Interface\AddOns`: each addon is a folder in it.
+
+- **Link, don't move:** a directory junction to the real folder, so edits there show up live. Or a
+  copy (`--copy`).
+- **Never move the live game's addons** in here.
+- **Remove a link only with `cmd /c rmdir Addons\<Name>`** (or Explorer's Delete). Never use
+  `Remove-Item -Recurse` on it: in Windows PowerShell 5.1 that can delete the real addon's files
+  through the junction.
+- **Test folders:** `addons.json` (yours, not in git; see `addons.example.json`) says which test
+  folder an addon uses, e.g. `{ "MyAddon": "C:/path/to/MyAddon/test" }`. Addons not listed load in
+  the generic fake game.
+
+## Forever's API
+
+The generic fake game (any addon without a test folder) checks every call against Forever's real API:
+
+- **Blizzard's API docs** for the game's C functions (5,142), frame methods (1,193), enums (881)
+  and structures (769), from the `forever` branch of github.com/Gethe/wow-ui-source (the public
+  mirror of Blizzard's UI files, one branch per game version).
+- **Blizzard's UI code** (FrameXML and the rest): what it defines, like `SetBackdrop`,
+  `StaticPopup_Show` and mixin methods. That's 6,312 functions and about 17,700 methods.
+
+What that gives you:
+
+- **Stand-ins with the right shape.** A call the fake game doesn't implement still answers: a
+  documented bool gives `false`, a number `0`, a string `""`, a structure a table with its documented
+  fields, as many values as it returns. Enums have their real values (`Enum.ItemQuality.Epic` is 4).
+- **Real mistakes are caught.** A call that's in neither the docs nor the UI code shows in red as
+  "isn't in Forever's API", because in game it would error too. A function looked up but not
+  documented answers nil, like in game, so `if C_X.Thing then` checks come out right.
+- **Missing frame methods count too,** by full name (`Frame:SetDrawLayerEnabled`), but only when
+  called, so field checks don't raise false alarms.
+
+**Updates:** the live game checks for new docs when it starts, at most every 6 hours, and right
+away when your installed Forever build (read from the game's `.build.info`) differs from the docs.
+Only changed files are downloaded, and the game reloads with them. By hand:
+
+    node src\addonmock.js update-docs
+
+The docs live in `apidocs\` (about 27 MB, Blizzard's text: downloaded on each PC, never in git).
+`apidocs\forever-api.lua` is the lookup built from them.
+
+## Command line
+
+    node src\addonmock.js list                           the addons in Addons
+    node src\addonmock.js link <addon folder> [--copy]   put one in Addons (a junction, or a copy)
+    node src\addonmock.js update-docs                    Forever's API docs: fetch what changed
+    node src\addonmock.js <addon...> [--test folder] [--out page.html] [--chat] [--live [port]] [--open] [--no-watch]
+
+- **Addons by name** (from `Addons`) or by path.
+  - Several load together in the generic fake game, each with its own namespace and
+    `ADDON_LOADED`.
+  - The older form `<addon folder> <test folder>` still works.
+- **`--open`:** live mode opens the page in your browser.
+- **Without a test folder** (none given, none in `addons.json`): the generic fake game
+  (`src\generic\`) loads the addon from its `.toc` alone. The run prints its stand-ins:
+  `Stand-ins: N (Forever <build>: x in the API docs, y from Blizzard's UI code, z not in Forever)`,
+  with a line for each call that isn't in Forever.
+- **With a test folder:** the addon's own fakes and scenario run (see below).
+- **`--live [port]`:** the live page at `http://127.0.0.1:8766/` by default.
+  - **The sidebar:** a slash command box, Escape, and buttons from `liveEvents` (open the bank, a
+    vendor, mail, the Auction House...).
+  - **Clicking:** click any button, tab, checkbox or row on the fake screen; right-click works too.
+    Every clickable thing takes clicks on its whole box, and a soft gold glow shows what a click
+    will hit. Click a text box to type in it.
+  - **It stays current:** the page polls about every 1.5 s, so timers run and changes show up by
+    themselves.
+  - **The port:** 8766, or the next free one if it's taken (`--strict-port` fails instead). The
+    "is running: <url>" line says which.
+  - **It always lets go of the port:** Ctrl+C, being stopped, or (with `--parent <pid>`) the
+    process that started it going away. The exe passes its own pid and also puts the game in a
+    Windows job object, so closing or killing the exe always ends the game.
+  - **⟳ Reload addons** (sidebar): like `/reload` in game, it loads the addon files and the fake
+    game again.
+  - **⏻ Restart Addon Mockery Forever** (sidebar): starts the whole program again (for changes to
+    the app itself), and the page comes back by itself. Under the exe or the MCP server it exits
+    with code 75 and they start it again. Run by hand, it starts its own replacement (output in
+    `addonmock-live.log`).
+  - **Log** (sidebar, scrollable), each line once, with the time:
+    - red: Lua errors, problems, and calls that aren't in Forever's API;
+    - green: reloads;
+    - gold: stand-ins, with what the docs say they return;
+    - blue: notes, like the API docs status.
+
+    It follows new lines unless you scroll up; Clear empties it.
+  - **Screenshot** (📷 on the bar): saves exactly what's in view, zoom included, as a 1920x1080 PNG
+    (twice that when zoomed in a lot). Live: into `screenshots\`. Scene pages: the browser
+    downloads it.
+  - **Icons** come through the live server and are cached in `icons\` (each fetched from Wowhead's
+    icon CDN once, then offline). Every copy keeps its own cache. Both folders stay out of git.
+  - **Zoom** (live and scene pages): the mouse wheel zooms where you point; drag an empty spot to
+    move around (a drag never clicks). The bar above the screen has −, +, **Fit windows** (zooms
+    to the addon's windows) and **Whole screen**. The zoom stays as the screen redraws and between
+    scenes.
+  - **Changed addon files** (`.lua`, `.xml` or `.toc`) reload the addon (like `/reload`), unless
+    `--no-watch`.
+  - **The app's own files are watched too:** a changed page makes open pages reload by themselves
+    (the zoom stays), and changed fake-game Lua (`src\preview.lua`, `src\generic\`, the test
+    folder) restarts the game.
+- **Live endpoints** (the page and `mcp.js` use them):
+  - `GET /state` (JSON), `GET /text` (plain text), `GET /icon/<name>.jpg`;
+  - `POST /click {id, button}`, `/type {id, text, enter}`, `/cmd {line}`, `/event {name}`,
+    `/escape`, `/tick`, `/reload`, `/restart`, `/shot {png}`.
+
+From code:
+
+    const { run, live, boot } = require('<app folder>/src/addonmock.js');
+    run({ addon, test: __dirname });            // test run
+    live({ addon, test, port: 8766 });           // live server
+
+## MCP (an AI assistant drives it, you watch)
+
+Add it to any MCP client as a stdio server named `addon-mockery`:
+
+    node <app folder>/src/mcp.js
+
+The tools:
+
+- `list_addons`: what's in `Addons`.
+- `load_addon {addons: [names or folders] | addon_folder, test_folder?}`: starts the live game and
+  returns the page link.
+- `screen`: every open window's texts with clickable `[ids]`, text boxes and checkboxes, then the
+  chat, the problems, the stand-ins (marked when they're not in Forever's API) and notes.
+- `click {id | text, index?, right?}`, `type {id, text, enter?}`, `command {line}`,
+  `event {name}`, `escape`, `reload`, `stop`.
+
+Port: 8766, or set `ADDONMOCK_PORT`. Open the page link in a browser and every tool call shows up
+there. Games it starts stop by themselves if the MCP server goes away.
+
+## A test folder
+
+`addonmock.json`:
+
+    { "mocks": ["base.lua", "gear.lua"],     fake game files, run first (in order)
+      "scenario": "scenario.lua",            the test run plays this
+      "live": "live.lua",                    live mode's start (log in, demo data, open a window)
+      "liveEvents": [["Open bank", "BANKFRAME_OPENED"]],
+      "learnMissing": false,                 true: stand-ins + Forever's API (the generic game does)
+      "env": false,                          true: the addon's files run in ns.env (setfenv style)
+      "title": "My Addon",                   name on the page (default: the toc's Title)
+      "logo": "../images/logo.png" }
+
+The frame mock must record `_shown`, `_regions`, `_children`, `_kind` and `_name`, and give
+`Rect(o)`. `src\generic\frames.lua` does; copy it to start a new addon. In a scenario:
+
+- `Snap(title, note, roots, extra)` records a scene, and `ShownWindows()` gives everything on screen.
+  `extra.before/bags/moves` adds a bags before/after section.
+- `Problem(text)` adds a problem. `OUTPUT_PROBLEMS` and `OUTPUT_CHAT` ("\n"-joined) are read too.
+
+## Files
+
+What you use sits at the top; the source is in `src\`. It's its own local git repository (`main`).
+`.gitignore` keeps out:
+
+- `Addons\` (links to real addons) and `addons.json` (yours);
+- the built exe, `launcher-last.txt` and preview pages;
+- `apidocs\`, `icons\` and `screenshots\`;
+- `addonmock-live.log`.
+
+The files:
+
+- `Addon Mockery Forever.exe`: the launcher; `close-all.bat`: stops everything.
+- `Addons\`, `addons.json` (yours) and `addons.example.json`: the addons, and their test folders.
+- `README.md`: this file.
+- `src\addonmock.js`: the runner, live server and CLI.
+- `src\apidocs.js`: Forever's API docs and UI code (download, updates, the lookup, the game build).
+- `src\mcp.js`: the MCP server.
+- `src\preview.lua`: Snap, ShownWindows, Problem, the Live* calls and LiveText.
+- `src\preview-template.html`: the page (scenes, or live).
+- `src\generic\`: the fake game for any addon.
+  - `frames.lua`: frames, layout and timers.
+  - `missing.lua`: stand-ins and Forever API checks.
+  - `api.lua`: the common API and the game windows.
+  - `start.lua`: logging in.
+- `src\launcher\`: the exe's source (`Launcher.cs`), `build.ps1`, `make-icon.ps1` and `icon.ico`.
+- `src\node_modules\`: fengari 0.1.5 (MIT) with readline-sync, sprintf-js and tmp.

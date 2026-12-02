@@ -1,0 +1,134 @@
+#!/usr/bin/env node
+// Addon Mockery Forever MCP server (stdio, no dependencies): lets an AI assistant drive a WoW Forever addon
+// in the fake game. It starts the live game (addonmock.js --live) and talks to it over the same
+// HTTP endpoints the page uses, so whoever has http://127.0.0.1:<port>/ open sees every click
+// as it happens. Editing the addon's files reloads it on its own (the live game watches them).
+//
+// Register it in any MCP client as a stdio server:  node <app folder>/src/mcp.js
+const path = require('path');
+const { spawn } = require('child_process');
+
+const PORT = Number(process.env.ADDONMOCK_PORT || 8766);
+const BASE = `http://127.0.0.1:${PORT}`;
+let child = null, loaded = null;
+
+const TOOLS = [
+  { name: 'list_addons', description: 'The addons in AddonMockeryForever\\Addons (name, title, version, linked or copied, test folder or generic).',
+    inputSchema: { type: 'object', properties: {} } },
+  { name: 'load_addon', description: 'Start the fake WoW Forever game with one or more addons and serve the live page. Addons by name (from AddonMockeryForever\\Addons) or folder path. One addon uses its test folder (given, or from addons.json); several, or one with no test folder, load in the generic fake game, which lists game APIs they were missing. Replaces what this server loaded before.',
+    inputSchema: { type: 'object', properties: {
+      addons: { type: 'array', items: { type: 'string' }, description: 'Names or folders, e.g. ["WowSimsGearSync"] or ["Tradekeeper", "Scrollkeeper"]' },
+      addon_folder: { type: 'string', description: 'One addon (same as addons: [it])' },
+      test_folder: { type: 'string', description: 'Optional, one addon only: a test folder with addonmock.json.' } } } },
+  { name: 'screen', description: 'What is on the fake screen as text: each open window with its texts, clickable [ids], text boxes and checkboxes, then the chat and any problems (Lua errors, missing APIs).',
+    inputSchema: { type: 'object', properties: {} } },
+  { name: 'click', description: 'Click something on screen, by its [id] from screen or by its exact text (first match; index picks a later one).',
+    inputSchema: { type: 'object', properties: { id: { type: 'number' }, text: { type: 'string' }, index: { type: 'number', description: '0 = first match' },
+      right: { type: 'boolean', description: 'Right-click' } } } },
+  { name: 'type', description: 'Type into a text box (by [id] from screen) and press Enter.',
+    inputSchema: { type: 'object', properties: { id: { type: 'number' }, text: { type: 'string' }, enter: { type: 'boolean', description: 'Press Enter after (default true)' } }, required: ['id', 'text'] } },
+  { name: 'command', description: 'Run a slash command the addon registered, e.g. /wsgs finder.',
+    inputSchema: { type: 'object', properties: { line: { type: 'string' } }, required: ['line'] } },
+  { name: 'event', description: 'Fire a game event, e.g. BANKFRAME_OPENED, MERCHANT_SHOW, AUCTION_HOUSE_SHOW (the game window opens with it).',
+    inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } },
+  { name: 'escape', description: 'Press Escape: closes the top window.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'reload', description: 'Reload the addon (like /reload). Happens by itself when its files change.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'stop', description: 'Stop the fake game this server started.', inputSchema: { type: 'object', properties: {} } },
+];
+
+async function http(method, url, body) {
+  const r = await fetch(BASE + url, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'POST' ? JSON.stringify(body || {}) : undefined });
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return (r.headers.get('content-type') || '').includes('json') ? r.json() : r.text();
+}
+const screen = () => http('GET', '/text');
+async function up() { try { await http('GET', '/state'); return true; } catch (e) { return false; } }
+
+async function load(args) {
+  if (child) { child.kill(); child = null; await new Promise(r => setTimeout(r, 400)); }
+  if (await up()) throw new Error(`port ${PORT} already has a fake game running that this server didn't start; stop it first (or set ADDONMOCK_PORT)`);
+  const names = (args.addons && args.addons.length ? args.addons : [args.addon_folder]).filter(Boolean);
+  if (!names.length) throw new Error('say which addon(s): addons ["Name", ...] or addon_folder');
+  const cli = [path.join(__dirname, 'addonmock.js'), ...names];
+  if (args.test_folder) cli.push('--test', args.test_folder);
+  // --parent: the game stops by itself if this MCP server goes away (and frees its port).
+  cli.push('--live', String(PORT), '--strict-port', '--parent', String(process.pid));
+  let log = '';
+  const launch = () => {
+    child = spawn(process.execPath, cli, { stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.on('data', d => { log += d; });
+    child.stderr.on('data', d => { log += d; });
+    // exit code 75 = the page's "Restart Addon Mockery Forever": start it again the same way
+    child.on('exit', code => { child = null; if (code === 75) setTimeout(launch, 300); });
+  };
+  launch();
+  for (let i = 0; i < 100; i++) {
+    await new Promise(r => setTimeout(r, 200));
+    if (await up()) { loaded = args; return `Running. Live page: ${BASE}/\n${log.trim()}\n\n` + await screen(); }
+    if (!child) break;
+  }
+  throw new Error('the fake game did not start:\n' + log);
+}
+
+async function findId(text, index) {
+  const s = await http('GET', '/state');
+  const hits = (s.frames || []).filter(f => f.click && (f.text || '').trim() === text.trim());
+  const hit = hits[index || 0];
+  if (!hit) {
+    const options = [...new Set((s.frames || []).filter(f => f.click && f.text).map(f => f.text.trim()))].slice(0, 60);
+    throw new Error(`nothing clickable says "${text}". Clickable texts: ${options.join(' | ')}`);
+  }
+  return hit.click;
+}
+
+async function callTool(name, a) {
+  if (name === 'load_addon') return load(a);
+  if (name === 'list_addons') {
+    const list = require('./addonmock.js').listAddons();
+    if (!list.length) return 'No addons in AddonMockeryForever\\Addons yet (node addonmock.js link <addon folder>).';
+    return list.map(x => `${x.name}: ${x.title} ${x.version}, ${x.linked ? 'linked' : 'copy'}, ${x.test ? 'test ' + x.test : 'generic'}`).join('\n');
+  }
+  if (!(await up())) throw new Error('no fake game running: call load_addon first');
+  if (name === 'screen') return screen();
+  if (name === 'click') {
+    const id = a.id != null ? a.id : await findId(String(a.text || ''), a.index);
+    await http('POST', '/click', { id, button: a.right ? 'RightButton' : 'LeftButton' });
+  } else if (name === 'type') await http('POST', '/type', { id: a.id, text: a.text, enter: a.enter !== false });
+  else if (name === 'command') await http('POST', '/cmd', { line: a.line });
+  else if (name === 'event') await http('POST', '/event', { name: a.name });
+  else if (name === 'escape') await http('POST', '/escape');
+  else if (name === 'reload') await http('POST', '/reload', { why: 'reload tool' });
+  else if (name === 'stop') { if (child) { child.kill(); child = null; return 'Stopped.'; } return 'This server did not start the running game, so it left it alone.'; }
+  else throw new Error('unknown tool ' + name);
+  return screen();
+}
+
+// JSON-RPC over stdio, one message per line.
+const send = m => process.stdout.write(JSON.stringify(m) + '\n');
+let buf = '';
+process.stdin.on('data', d => {
+  buf += d;
+  let i;
+  while ((i = buf.indexOf('\n')) >= 0) {
+    const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+    if (line) handle(line);
+  }
+});
+process.stdin.on('end', () => { if (child) child.kill(); process.exit(0); });
+async function handle(line) {
+  let m;
+  try { m = JSON.parse(line); } catch (e) { return; }
+  const reply = result => send({ jsonrpc: '2.0', id: m.id, result });
+  if (m.method === 'initialize') return reply({ protocolVersion: m.params && m.params.protocolVersion || '2025-06-18', capabilities: { tools: {} },
+    serverInfo: { name: 'addon-mockery', version: '0.1.0' },
+    instructions: 'Drives a WoW Forever addon in a fake game. load_addon first; screen shows what is open; click/type/command/event act; the user watches the live page.' });
+  if (m.method === 'tools/list') return reply({ tools: TOOLS });
+  if (m.method === 'tools/call') {
+    try { reply({ content: [{ type: 'text', text: String(await callTool(m.params.name, m.params.arguments || {})) }] }); }
+    catch (e) { reply({ content: [{ type: 'text', text: 'Error: ' + e.message }], isError: true }); }
+    return;
+  }
+  if (m.method === 'ping') return reply({});
+  if (m.id != null && !String(m.method || '').startsWith('notifications/')) send({ jsonrpc: '2.0', id: m.id, error: { code: -32601, message: 'unknown method ' + m.method } });
+}
+process.on('exit', () => { if (child) child.kill(); });

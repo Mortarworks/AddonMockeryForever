@@ -1,0 +1,17 @@
+{
+  "mocks": ["frames.lua", "missing.lua", "api.lua"],
+  "scenario": "start.lua",
+  "live": "start.lua",
+  "learnMissing": true,
+  "liveEvents": [
+    ["Open bank", "BANKFRAME_OPENED"],
+    ["Close bank", "BANKFRAME_CLOSED"],
+    ["Open a vendor", "MERCHANT_SHOW"],
+    ["Close the vendor", "MERCHANT_CLOSED"],
+    ["Open mail", "MAIL_SHOW"],
+    ["Close mail", "MAIL_CLOSED"],
+    ["Open Auction House", "AUCTION_HOUSE_SHOW"],
+    ["Close Auction House", "AUCTION_HOUSE_CLOSED"]
+  ],
+  "env": false
+}

@@ -1,0 +1,19 @@
+# Links (junctions) to the real addon folders: never in this repo, and git must never walk into them.
+/Addons/
+# The launcher's own memory of what you ticked.
+/launcher-last.txt
+# Built from src\launcher by build.ps1.
+/Addon Mockery Forever.exe
+# Pages written by test runs.
+*-preview.html
+# Screenshots from the live page.
+/screenshots/
+# Icons cached from Wowhead's icon CDN (the game's art: not ours to commit).
+/icons/
+# Output of a live game restarted from its page while run by hand.
+/addonmock-live.log
+# Forever's API docs (Blizzard's text), downloaded on each PC by src\apidocs.js.
+/apidocs/
+# Your own addon -> test folder list (see addons.example.json).
+/addons.json
+/releases/

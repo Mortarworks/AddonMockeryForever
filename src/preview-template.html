@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI Preview</title>
+<style>
+:root { --bg:#0b0d12; --panel:#15171d; --ink:#e9e4d8; --muted:#9a948a; --line:#2c2a26; --gold:#ffd100; --bronze:#8c6a32; --bad:#ff5040; --moved:#2fbf5e; }
+* { box-sizing: border-box; }
+body { margin:0; background:radial-gradient(ellipse at top, #1c2330 0%, #0b0d12 60%); color:var(--ink); font:14px/1.45 Georgia, "Times New Roman", serif; min-height:100vh; }
+header { padding:10px 16px 6px; max-width:1500px; margin:auto; }
+header #sub { font-size:12px; }
+/* one screen: the scene fits the window height, no scrolling */
+main .card { padding:10px 12px; margin-bottom:10px; }
+main .card p { margin:2px 0 6px; }
+.stage { padding:6px; }
+/* the stage keeps the screen's 16:9 shape and fits the window; zoom only changes what's in it */
+.stage { aspect-ratio:16 / 9; max-height:calc(100vh - 230px); margin:auto; overflow:hidden; }
+.zoombar { display:flex; gap:6px; align-items:center; margin:0 0 6px; flex-wrap:wrap; }
+.zoombar button { border:1px solid #4a3a1e; background:linear-gradient(#2b2418,#17130c); color:#ffd100; padding:3px 10px; border-radius:5px; cursor:pointer; font:13px Georgia, serif; min-width:30px; }
+.zoombar button:hover { background:linear-gradient(#3a301e,#1f190f); }
+.zoombar #zoompct { color:#fff; min-width:46px; text-align:center; font-size:13px; }
+.zoombar .muted { font-size:12px; margin-left:6px; }
+#nav { position:relative; }
+h1 { margin:0 0 4px; font-size:24px; color:var(--gold); text-shadow:0 1px 0 #000, 0 0 8px #000; letter-spacing:.5px; }
+h2 { margin:0 0 4px; font-size:18px; color:var(--gold); text-shadow:0 1px 0 #000; }
+.muted { color:var(--muted); }
+.wrap { display:flex; gap:14px; max-width:1500px; margin:auto; padding:0 16px 40px; align-items:flex-start; }
+aside { position:sticky; top:10px; width:270px; flex:none; max-height:calc(100vh - 20px); display:flex; flex-direction:column; background:linear-gradient(#17181d, #101115); border:2px solid #3a3020; border-radius:8px; box-shadow:0 0 0 1px #000; }
+aside input { margin:10px; padding:6px 8px; background:#050505; color:#fff; border:1px solid #5a5a5a; border-radius:4px; font:13px Georgia, serif; }
+#nav { overflow:auto; padding:0 6px 10px; }
+.grp { margin:2px 0; }
+.grp > .gt { display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; border:0; background:none; color:#ffd100; padding:5px 8px; border-radius:4px; cursor:pointer; font:13px Georgia, serif; text-shadow:0 1px 0 #000; }
+.grp > .gt:hover, .sc:hover { background:#2b2418; }
+.gt .n { color:#9a948a; font-size:11px; }
+.sc { display:block; width:100%; text-align:left; border:0; background:none; color:#d8d2c4; padding:3px 8px 3px 22px; border-radius:4px; cursor:pointer; font:12px Georgia, serif; }
+.on { background:#3a2e18 !important; color:#fff !important; box-shadow:inset 3px 0 0 #c9a227; }
+.grp.closed .sc { display:none; }
+.pager { display:flex; gap:6px; align-items:center; margin:0 0 10px; }
+.pager button { border:1px solid #4a3a1e; background:linear-gradient(#2b2418,#17130c); color:#ffd100; padding:5px 12px; border-radius:5px; cursor:pointer; font:13px Georgia, serif; }
+.pager button:disabled { opacity:.4; cursor:default; }
+main { flex:1; min-width:0; }
+.card { background:linear-gradient(#17181d, #101115); border:2px solid #3a3020; border-radius:8px; padding:14px; margin-bottom:14px; box-shadow:0 0 0 1px #000, 0 6px 20px #0008; }
+.problems li { color:var(--bad); }
+.stage { overflow:auto; border-radius:6px; padding:10px; border:1px solid #000;
+  background: radial-gradient(ellipse at 30% 20%, #3a4a5a55 0%, transparent 60%), radial-gradient(ellipse at 80% 80%, #4a3a2a55 0%, transparent 60%), linear-gradient(#1d2833, #11161c); }
+.grid { display:flex; flex-wrap:wrap; gap:12px; }
+.bag { font-size:11px; } .bag b { display:block; margin-bottom:3px; color:var(--gold); }
+.slots { display:grid; grid-template-columns:repeat(8, 32px); gap:2px; }
+.slot { width:32px; height:32px; border:1px solid #000; box-shadow:inset 0 0 0 1px #3a3a3a; border-radius:3px; font-size:9px; overflow:hidden; display:flex; align-items:flex-end; justify-content:flex-end; padding:1px; position:relative; background:#1a1a1a; color:#fff; }
+.slot span { position:absolute; left:2px; top:1px; font-size:8px; line-height:1; color:#bbb; }
+.slot.moved { outline:2px solid var(--moved); }
+pre { white-space:pre-wrap; font:12px/1.4 Consolas, monospace; max-height:260px; overflow:auto; background:#08090b; color:#d8d2c4; padding:8px; border-radius:4px; margin:0; border:1px solid #2a2a2a; }
+details summary { cursor:pointer; font-weight:600; color:var(--gold); }
+/* live: only what the game recorded takes clicks; decoration lets them through */
+body.live .stage svg * { pointer-events:none; }
+body.live .stage svg .hit, body.live .stage svg .hit text { pointer-events:visiblePainted; }
+body.live .stage svg .click { cursor:pointer; }
+body.live .stage svg .click:hover { filter:brightness(1.25); }
+/* each clickable thing's whole box; a soft gold glow shows what a click hits */
+body.live .stage svg .hitbox { pointer-events:all; }
+body.live .stage svg .hitbox:hover { fill:rgba(255, 209, 0, .14); stroke:rgba(255, 209, 0, .55); stroke-width:1; }
+.ctl { padding:10px; display:flex; flex-direction:column; gap:8px; overflow:auto; }
+.ctl input { margin:0; }
+.ctl button { border:1px solid #4a3a1e; background:linear-gradient(#2b2418,#17130c); color:#ffd100; padding:6px 10px; border-radius:5px; cursor:pointer; font:13px Georgia, serif; text-align:left; }
+.ctl button:hover { background:linear-gradient(#3a301e,#1f190f); }
+.ctl h4 { margin:6px 0 0; color:#9a948a; font-weight:normal; font-size:12px; }
+.ctl .problems { font-size:12px; color:var(--bad); }
+.ctl .loghead { display:flex; align-items:center; gap:4px; }
+.ctl .logclear { margin-left:auto; padding:1px 8px; font-size:11px; }
+.livelog { height:220px; overflow-y:auto; background:#08090b; border:1px solid #2a2a2a; border-radius:4px; padding:4px 6px; font:11px/1.45 Consolas, monospace; }
+.logline { word-break:break-word; padding:1px 0; border-bottom:1px solid #15161a; }
+.logline .logtime { color:#6b675f; }
+.logline.error { color:#ff7a6a; }
+.logline.reload { color:#7ee69a; }
+.logline.stub { color:#d9b45a; }
+.logline.info { color:#8fb8e8; }
+.livebadge { display:inline-block; margin-left:12px; padding:2px 10px; border-radius:12px; font:13px Georgia, serif; color:#9cf5b0; background:#0f2a18; border:1px solid #2fbf5e; vertical-align:middle; }
+.livebadge b { color:#2fbf5e; animation:livepulse 1.6s ease-in-out infinite; }
+@keyframes livepulse { 50% { opacity:.25; } }
+#editor { position:fixed; z-index:10; display:none; background:#050505; color:#fff; border:1px solid #c9a227; border-radius:3px; padding:4px 6px; font:13px Georgia, serif; }
+#tip { position:fixed; pointer-events:none; background:#060914f0; color:#fff; padding:6px 9px; border:1px solid #8a8a8a; border-radius:4px; font:12px Georgia, serif; display:none; max-width:420px; z-index:9; box-shadow:0 0 0 1px #000; }
+</style></head><body>
+<header><h1 id="title">UI Preview</h1>
+<div class="muted" id="sub"></div></header>
+<div class="wrap"><aside><input id="find" placeholder="Find a scene..."><div id="nav"></div></aside>
+<main id="main"></main></div>
+<div id="tip"></div>
+<input id="editor" placeholder="Type, then Enter">
+
+<script>
+const DATA = /*DATA*/null;
+const $ = (t, a = {}, ...kids) => { const e = document.createElement(t); for (const k in a) k === 'class' ? e.className = a[k] : e.setAttribute(k, a[k]); for (const c of kids) e.append(c); return e; };
+const NS = 'http://www.w3.org/2000/svg';
+const S = (t, a = {}) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+const tip = document.getElementById('tip');
+const NAME = DATA.title || 'Addon';
+// Several addons: a short title ("5 addons"), with their names under it.
+const MANY = NAME.split(' + ');
+document.title = MANY.length > 1 ? `${MANY.length} addons: Addon Mockery Forever` : `${NAME} UI Preview`;
+document.getElementById('title').textContent = MANY.length > 1 ? `${MANY.length} addons` : `${NAME} UI Preview`;
+if (MANY.length > 1) document.getElementById('title').title = MANY.join(', ');
+document.getElementById('sub').textContent = `Version ${DATA.version}. Drawn from what the fake game recorded: windows at the size, spot, colors and text the code asked for, in a WoW-like style (not the game's real art). Game windows are faint outlines. Item icons come from Wowhead's icon CDN (needs internet). Hover anything for details.`;
+const rgb = (c, a) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a ?? (c[3] ?? 1)})`;
+// Icons: live pages get them through the server (cached on disk in AddonMockeryForever\icons, and same
+// origin so screenshots can include them); a scene page loads them from Wowhead's icon CDN.
+const IconUrl = name => DATA.live ? `/icon/${name}.jpg` : `https://wow.zamimg.com/images/wow/icons/large/${name}.jpg`;
+const ICON = tex => {
+  const m = /Interface[\\/]+Icons[\\/]+([^\\/]+)$/i.exec(tex || '');
+  if (m) return IconUrl(m[1].toLowerCase().replace(/\.(blp|tga)$/, ''));
+  if (/^\d+$/.test(String(tex || '')) && Number(tex) > 100000) return IconUrl('inv_misc_questionmark');
+  return null;
+};
+function Font(f) {
+  const n = f.font || 'GameFontNormal';
+  const size = /Huge/.test(n) ? 20 : /Large/.test(n) ? 16 : /Small|Tiny/.test(n) ? 10 : 12;
+  let color = /Highlight/.test(n) ? '#ffffff' : /Disable/.test(n) ? '#808080' : /Number/.test(n) ? '#ffffff' : '#ffd100';
+  if (f.tcolor) color = rgb(f.tcolor, 1);
+  if (f.pdisabled) color = '#808080';
+  return { size, color };
+}
+// WoW text: |cffRRGGBB colors, |T icons|t, wrapped to a width, with the game's black outline.
+function Text(svg, f, x, y, anchor, width) {
+  const { size, color } = Font(f);
+  const raw = String(f.rich || f.text || '').replace(/\|T[^|]*\|t/g, '◆ ').replace(/\|H[^|]*\|h/g, '').replace(/\|h/g, '');
+  const parts = []; let cur = color;
+  for (const bit of raw.split(/(\|c[0-9a-fA-F]{8}|\|r)/)) {
+    if (/^\|c/.test(bit)) cur = '#' + bit.slice(4); else if (bit === '|r') cur = color; else if (bit) parts.push([bit, cur]);
+  }
+  const charW = size * 0.5, maxChars = width ? Math.max(8, Math.floor(width / charW)) : 1e9;
+  const lines = [[]]; let len = 0;
+  for (const [t, c] of parts) for (const word of t.split(/(\s+)/)) {
+    if (word.includes('\n')) { for (let n = (word.match(/\n/g) || []).length; n > 0; n--) lines.push([]); len = 0; continue; }
+    if (len + word.length > maxChars && len > 0) { lines.push([]); len = 0; if (/^\s+$/.test(word)) continue; }
+    lines[lines.length - 1].push([word, c]); len += word.length;
+  }
+  // One <text> per line at its own height (dy on tspans could collapse every line onto one row).
+  const el = S('g');
+  const top = y - (lines.length - 1) * (size + 3) / 2 + size * 0.35;
+  lines.forEach((ln, i) => {
+    if (!ln.length) return;
+    const row = S('text', { x, y: top + i * (size + 3), 'font-size': size, 'text-anchor': anchor,
+      'font-family': '"Friz Quadrata TT", "Friz Quadrata", Georgia, serif', style: 'paint-order:stroke;stroke:#000;stroke-width:2.5px;stroke-linejoin:round' });
+    ln.forEach(([w, c]) => { const ts = S('tspan', { fill: c }); ts.textContent = w; row.append(ts); });
+    el.append(row);
+  });
+  svg.append(el); return el;
+}
+const DEFS = `
+  <linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c8341f"/><stop offset=".45" stop-color="#8f1c10"/><stop offset="1" stop-color="#5a0d06"/></linearGradient>
+  <linearGradient id="redoff" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a3c38"/><stop offset="1" stop-color="#2a2220"/></linearGradient>
+  <linearGradient id="bronze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a5a26"/><stop offset=".5" stop-color="#4a3414"/><stop offset="1" stop-color="#2a1c08"/></linearGradient>
+  <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#25211c"/><stop offset="1" stop-color="#110f0d"/></linearGradient>
+  <linearGradient id="inset" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e0e10"/><stop offset="1" stop-color="#16161a"/></linearGradient>
+  <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <linearGradient id="model" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3442"/><stop offset="1" stop-color="#10141a"/></linearGradient>
+  <radialGradient id="ring" cx=".5" cy=".5" r=".5"><stop offset=".8" stop-color="#1b1510"/><stop offset="1" stop-color="#000"/></radialGradient>
+  <filter id="gray"><feColorMatrix type="saturate" values="0"/></filter>
+  <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity=".7"/></filter>`;
+function Window(svg, b, f) {
+  // stone body, bronze outer frame, gold inner line, dark title band
+  const g = S('g', { filter: 'url(#shadow)' });
+  g.append(S('rect', { ...b, rx: 7, fill: 'url(#stone)', stroke: '#4a3a1e', 'stroke-width': 5 }));
+  g.append(S('rect', { x: b.x + 2.5, y: b.y + 2.5, width: Math.max(1, b.width - 5), height: Math.max(1, b.height - 5), rx: 5, fill: 'none', stroke: '#b08a3a', 'stroke-width': 1.2, opacity: .9 }));
+  g.append(S('rect', { x: b.x + 4, y: b.y + 4, width: Math.max(1, b.width - 8), height: Math.min(20, b.height - 8), fill: '#0a0908', opacity: .85 }));
+  svg.append(g); return g;
+}
+function Portrait(svg, f, b) {
+  const cx = f.l + 4, cy = (1080 - f.t) + 6, r = 30;
+  svg.append(S('circle', { cx, cy, r: r + 3, fill: '#000' }));
+  if (DATA.logo) {
+    const clip = S('clipPath', { id: 'pc' + cx + '_' + cy }); clip.append(S('circle', { cx, cy, r }));
+    svg.append(clip);
+    svg.append(S('image', { href: DATA.logo, x: cx - r, y: cy - r, width: r * 2, height: r * 2, 'clip-path': `url(#pc${cx}_${cy})` }));
+  } else {
+    svg.append(S('circle', { cx, cy, r, fill: 'url(#ring)' }));
+    // No logo: the window's own initial (ScrollkeeperPanel -> S), else the addon's initials.
+    const own = String(f.root || f.name || '').replace(/^[^A-Za-z]+/, '');
+    const initials = own && own !== '?' ? own[0].toUpperCase() : NAME.split(/\s+/).map(w => w[0]).join('').slice(0, 2);
+    Text(svg, { text: initials, font: 'GameFontNormalLarge' }, cx, cy, 'middle');
+  }
+  svg.append(S('circle', { cx, cy, r: r + 1, fill: 'none', stroke: '#c9a227', 'stroke-width': 3 }));
+  svg.append(S('circle', { cx, cy, r: r + 4, fill: 'none', stroke: '#4a3a1e', 'stroke-width': 2 }));
+}
+function Model(svg, b) {
+  svg.append(S('rect', { ...b, rx: 2, fill: 'url(#model)', stroke: '#000' }));
+  const cx = b.x + b.width / 2, top = b.y + b.height * 0.12, h = b.height * 0.8, w = Math.min(b.width * 0.5, h * 0.4);
+  // a plain figure where the 3D character goes
+  svg.append(S('path', { d: `M${cx} ${top} a${w * 0.16} ${w * 0.16} 0 1 1 0.1 0 Z M${cx - w * 0.32} ${top + h * 0.2} h${w * 0.64} l${w * 0.12} ${h * 0.42} h-${w * 0.2} l-${w * 0.02} ${h * 0.38} h-${w * 0.18} l-${w * 0.04} -${h * 0.3} l-${w * 0.04} ${h * 0.3} h-${w * 0.18} l-${w * 0.02} -${h * 0.38} h-${w * 0.2} Z`,
+    fill: '#3a4656', stroke: '#566272', 'stroke-width': 1, opacity: .9 }));
+  Text(svg, { text: 'character model', font: 'GameFontDisableSmall' }, cx, b.y + b.height - 10, 'middle');
+}
+// The fake game screen behind the windows: all our own drawing, made to feel like being in game.
+const ZI = n => IconUrl(n);
+const BAR1 = ['spell_frost_frostbolt02', 'spell_fire_flamebolt', 'spell_fire_fireball02', 'spell_frost_frostnova', 'spell_arcane_blink', 'spell_nature_polymorph',
+  'spell_frost_icestorm', 'spell_arcane_starfire', 'spell_fire_selfdestruct', 'spell_frost_frostarmor02', 'spell_holy_magicalsentry', 'spell_shadow_detectlesserinvisibility'];
+const BAR2 = ['inv_misc_food_15', 'inv_drink_07', 'inv_misc_rune_01', 'spell_arcane_portalundercity', 'spell_arcane_teleportundercity', 'inv_potion_76',
+  'inv_misc_gem_sapphire_01', 'spell_frost_glacier', 'spell_arcane_arcaneresilience', 'spell_nature_slow', 'spell_fire_firearmor', 'spell_frost_chillingblast'];
+function Screen(svg, scene) {
+  // Laid out like the classic game screen (our own drawing): player frame top left, buffs and the
+  // minimap top right, chat as bare text bottom left, the long main bar, the XP bar and a second
+  // bar above its right half. No group bars, side bars or bookends.
+  const g = S('g');
+  g.innerHTML = `
+  <defs>
+    <linearGradient id="world" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2a16"/><stop offset=".45" stop-color="#2c3a1c"/><stop offset="1" stop-color="#161e0e"/></linearGradient>
+    <linearGradient id="hpbar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#36e04c"/><stop offset="1" stop-color="#108a1c"/></linearGradient>
+    <linearGradient id="mpbar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a6cff"/><stop offset="1" stop-color="#0e2aa8"/></linearGradient>
+    <linearGradient id="barstone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a5a5e"/><stop offset=".5" stop-color="#36363a"/><stop offset="1" stop-color="#1e1e22"/></linearGradient>
+    <linearGradient id="bookend" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a8a90"/><stop offset="1" stop-color="#3a3a40"/></linearGradient>
+    <radialGradient id="mm" cx=".5" cy=".5" r=".55"><stop offset="0" stop-color="#5a6a3a"/><stop offset="1" stop-color="#26301a"/></radialGradient>
+  </defs>
+  <rect x="0" y="0" width="1920" height="1080" fill="url(#world)"/>
+  <polygon points="0,0 1920,0 1920,300 1500,340 1100,280 700,360 300,300 0,340" fill="#3a4a28" opacity=".55"/>
+  <polygon points="0,180 520,140 900,220 640,320 120,360 0,340" fill="#5a5a3a" opacity=".35"/>
+  <polygon points="1300,120 1900,90 1920,380 1500,420 1260,320" fill="#4a4a32" opacity=".35"/>
+  <polygon points="0,520 1920,480 1920,1080 0,1080" fill="#263018" opacity=".8"/>
+  <g opacity=".35" fill="#3a442a">${Array.from({ length: 60 }, (_, i) => {
+    const x = (i * 197) % 1920, y = 560 + ((i * 113) % 420);
+    return `<ellipse cx="${x}" cy="${y}" rx="${46 + (i % 5) * 8}" ry="${18 + (i % 3) * 5}"/>`; }).join('')}</g>`;
+  svg.append(g);
+
+  // Player frame (top left): round portrait, level badge, name, health and mana.
+  svg.append(S('rect', { x: 104, y: 22, width: 200, height: 70, rx: 4, fill: '#000', opacity: .75, stroke: '#9a9aa0', 'stroke-width': 1.5 }));
+  svg.append(S('rect', { x: 110, y: 28, width: 188, height: 22, fill: '#1a1a1a' }));
+  Text(svg, { text: 'You', font: 'GameFontNormalSmall', tcolor: [1, 1, 1] }, 204, 39, 'middle');
+  svg.append(S('rect', { x: 110, y: 54, width: 188, height: 16, fill: 'url(#hpbar)' }));
+  svg.append(S('rect', { x: 110, y: 72, width: 188, height: 14, fill: 'url(#mpbar)' }));
+  svg.append(S('circle', { cx: 62, cy: 56, r: 44, fill: '#2a1f3a', stroke: '#c9a227', 'stroke-width': 4 }));
+  svg.append(S('circle', { cx: 62, cy: 56, r: 49, fill: 'none', stroke: '#3a2a10', 'stroke-width': 3 }));
+  if (DATA.logo) svg.append(S('image', { href: DATA.logo, x: 30, y: 24, width: 64, height: 64, opacity: .9 }));
+  svg.append(S('circle', { cx: 44, cy: 94, r: 15, fill: '#120e06', stroke: '#c9a227', 'stroke-width': 2 }));
+  Text(svg, { text: '60', font: 'GameFontNormal' }, 44, 94, 'middle');
+
+  // Buffs (top right, left of the minimap) with their timers.
+  const buffs = ['spell_holy_magicalsentry', 'spell_frost_frostarmor02', 'spell_holy_wordfortitude', 'spell_nature_regeneration',
+    'spell_holy_greaterblessingofkings', 'inv_potion_97', 'spell_shadow_antishadow', 'spell_frost_wizardmark', 'inv_misc_food_60', 'spell_arcane_arcaneresilience'];
+  const times = ['11 m', '11 m', '13 m', '10 m', '18 m', '55 m', '32 m', '9 m', '14 m', '11 m'];
+  buffs.forEach((n, i) => {
+    const row = i < 8 ? 0 : 1, col = row ? 7 - (i - 8) : 7 - i;
+    const x = 1640 - (7 - col) * 0 - (7 - col) * 48 - 60, y = 18 + row * 74;
+    svg.append(S('rect', { x: x - 1, y: y - 1, width: 42, height: 42, fill: '#000' }));
+    svg.append(S('image', { href: ZI(n), x, y, width: 40, height: 40 }));
+    Text(svg, { text: times[i], font: 'GameFontNormalSmall' }, x + 20, y + 52, 'middle');
+  });
+
+  // Minimap (top right): zone name bar, round map, zoom buttons.
+  svg.append(S('rect', { x: 1680, y: 4, width: 216, height: 26, rx: 4, fill: '#0a0a0a', stroke: '#8a7a50', 'stroke-width': 1.5 }));
+  Text(svg, { text: 'Undercity', font: 'GameFontNormal' }, 1788, 17, 'middle');
+  svg.append(S('circle', { cx: 1802, cy: 126, r: 88, fill: 'url(#mm)' }));
+  svg.append(S('polygon', { points: '1760,96 1812,74 1858,110 1840,166 1776,170', fill: '#8a7a50', opacity: .45 }));
+  svg.append(S('circle', { cx: 1802, cy: 126, r: 88, fill: 'none', stroke: '#9a8a5a', 'stroke-width': 6 }));
+  svg.append(S('circle', { cx: 1802, cy: 126, r: 94, fill: 'none', stroke: '#2a2418', 'stroke-width': 4 }));
+  svg.append(S('polygon', { points: '1802,114 1810,136 1802,131 1794,136', fill: '#fff' }));
+  Text(svg, { text: 'N', font: 'GameFontNormalSmall' }, 1802, 46, 'middle');
+  for (const [cx, cy, t] of [[1874, 160, '+'], [1856, 196, '-']]) {
+    svg.append(S('circle', { cx, cy, r: 14, fill: '#2a2418', stroke: '#c9a227', 'stroke-width': 2 }));
+    Text(svg, { text: t, font: 'GameFontNormal' }, cx, cy, 'middle');
+  }
+
+  // Chat (bottom left): bare text over the world, with the chat buttons beside it.
+  const chat = (scene.chat || []).slice(-10);
+  const lines = chat.length ? chat : ['|cffffd100[General]|r Nothing said in this step.'];
+  const top = 948 - lines.length * 20;
+  lines.forEach((line, i) => Text(svg, { rich: String(line).length > 84 ? String(line).slice(0, 82) + '...' : String(line), font: 'ChatFontNormal', tcolor: [1, 1, 1] }, 146, top + i * 20, 'start'));
+  [['💬', 780], ['▲', 822], ['▼', 862], ['⤓', 902]].forEach(([t, y]) => {
+    svg.append(S('rect', { x: 104, y, width: 30, height: 30, rx: 5, fill: '#2a2418', stroke: '#8a7a50' }));
+    Text(svg, { text: t, font: 'GameFontNormalSmall' }, 119, y + 15, 'middle');
+  });
+
+  // Second bar above the right half of the main bar.
+  const BAR2X = 968;
+  BAR2.forEach((n, i) => {
+    const x = BAR2X + i * 50, y = 962;
+    svg.append(S('rect', { x: x - 2, y: y - 2, width: 46, height: 46, rx: 3, fill: '#000', stroke: '#4a4a4a' }));
+    svg.append(S('image', { href: ZI(n), x, y, width: 42, height: 42 }));
+  });
+  // XP bar.
+  svg.append(S('rect', { x: 244, y: 1012, width: 1428, height: 10, fill: '#120a1e', stroke: '#000' }));
+  svg.append(S('rect', { x: 245, y: 1013, width: 1426 * .64, height: 8, fill: '#8a3ad0' }));
+  for (let i = 1; i < 20; i++) svg.append(S('rect', { x: 244 + i * 71.4, y: 1012, width: 1, height: 10, fill: '#000', opacity: .6 }));
+  // Main bar: the stone strip.
+  svg.append(S('rect', { x: 226, y: 1022, width: 1466, height: 58, fill: 'url(#barstone)', stroke: '#111' }));
+  BAR1.forEach((n, i) => {
+    const x = 250 + i * 50, y = 1030;
+    svg.append(S('rect', { x: x - 2, y: y - 2, width: 46, height: 46, rx: 3, fill: '#000', stroke: '#2a2a2a' }));
+    svg.append(S('image', { href: ZI(n), x, y, width: 42, height: 42 }));
+    Text(svg, { text: String(i < 9 ? i + 1 : ['0', '-', '='][i - 9]), font: 'NumberFontNormalSmall' }, x + 38, y + 8, 'end');
+  });
+  // Page arrows and number.
+  for (const [y, t] of [[1030, '▲'], [1056, '▼']]) {
+    svg.append(S('rect', { x: 856, y, width: 22, height: 20, rx: 3, fill: '#1a1a1a', stroke: '#6a6a6a' }));
+    Text(svg, { text: t, font: 'GameFontNormalSmall' }, 867, y + 10, 'middle');
+  }
+  Text(svg, { text: '1', font: 'GameFontHighlight' }, 892, 1051, 'middle');
+  // Micro menu, keyring, bags.
+  ['achievement_character_undead_male', 'inv_misc_book_09', 'ability_marksmanship', 'inv_misc_note_01', 'spell_holy_prayerofspirit',
+    'inv_misc_groupneedmore', 'inv_misc_questionmark', 'trade_engineering'].forEach((n, i) => {
+    const x = 912 + i * 30;
+    svg.append(S('rect', { x, y: 1030, width: 28, height: 42, rx: 3, fill: '#000', stroke: '#6a5a3a' }));
+    svg.append(S('image', { href: ZI(n), x: x + 2, y: 1040, width: 24, height: 24 }));
+  });
+  svg.append(S('rect', { x: 1168, y: 1032, width: 18, height: 40, rx: 3, fill: '#1a1a1a', stroke: '#6a5a3a' }));
+  svg.append(S('image', { href: ZI('inv_misc_key_03'), x: 1169, y: 1042, width: 16, height: 16 }));
+  ['inv_misc_bag_10', 'inv_misc_bag_10', 'inv_misc_bag_10', 'inv_misc_bag_10', 'inv_misc_bag_08'].forEach((n, i) => {
+    const x = 1196 + i * 50;
+    svg.append(S('rect', { x: x - 2, y: 1028, width: 46, height: 46, rx: 4, fill: '#000', stroke: '#6a5a3a' }));
+    svg.append(S('image', { href: ZI(n), x, y: 1030, width: 42, height: 42 }));
+  });
+}
+let WHOLE = true;
+// Zoom: VIEW = the part of the 1920x1080 screen shown ({x, y, w, h}, y down), or null for all of
+// it. It stays as the live screen redraws and between scenes. Wheel zooms where you point, drag an
+// empty spot to pan; a drag never counts as a click.
+let VIEW = null, FIT = null, DRAGGING = false;
+const FULL = { x: 0, y: 0, w: 1920, h: 1080 };
+function SetView(v) {
+  if (v) {
+    const w = Math.max(120, Math.min(1920 * 1.5, v.w)), h = w * (1080 / 1920);
+    v = { x: v.x + (v.w - w) / 2, y: v.y + (v.h - h) / 2, w, h };
+    if (w >= 1919) v = null;
+  }
+  VIEW = v;
+  const svg = document.querySelector('.stage svg');
+  if (svg) svg.setAttribute('viewBox', ViewBox());
+  const pct = document.getElementById('zoompct');
+  if (pct) pct.textContent = Math.round(1920 / (VIEW ? VIEW.w : 1920) * 100) + '%';
+}
+const ViewBox = () => { const v = VIEW || FULL; return `${v.x} ${v.y} ${v.w} ${v.h}`; };
+function ZoomBy(f, cx, cy) {
+  const v = VIEW || FULL;
+  if (cx == null) { cx = v.x + v.w / 2; cy = v.y + v.h / 2; }
+  SetView({ x: cx - (cx - v.x) * f, y: cy - (cy - v.y) * f, w: v.w * f, h: v.h * f });
+}
+function ZoomBar() {
+  const b = (label, title, fn) => { const x = $('button', { title }, label); x.onclick = fn; return x; };
+  const fit = () => { if (FIT) { const pad = 30, w = Math.max(FIT.w + pad * 2, (FIT.h + pad * 2) * 1920 / 1080); SetView({ x: FIT.x + FIT.w / 2 - w / 2, y: FIT.y + FIT.h / 2 - w * 1080 / 1920 / 2, w, h: w * 1080 / 1920 }); } };
+  return $('div', { class: 'zoombar' },
+    b('−', 'Zoom out', () => ZoomBy(1.25)), $('span', { id: 'zoompct' }, Math.round(1920 / (VIEW ? VIEW.w : 1920) * 100) + '%'),
+    b('+', 'Zoom in', () => ZoomBy(0.8)), b('Fit windows', 'Zoom to the addon\'s windows', fit), b('Whole screen', 'Show the whole screen', () => SetView(null)),
+    b('📷 Screenshot', 'Save what you see (zoom included) as a PNG', Shot),
+    $('span', { class: 'muted', id: 'shotnote' }, 'Wheel zooms, drag an empty spot to move around.'));
+}
+
+// Screenshot: what's in view right now (zoom included), as a 1920x1080 PNG (twice that when zoomed
+// in a lot, so it stays sharp). Live: saved by the server in AddonMockeryForever\screenshots. Scene pages:
+// downloaded by the browser (icons from the CDN may be left out there; browsers won't mix them in).
+async function Shot() {
+  const note = document.getElementById('shotnote');
+  const say = t => { if (note) note.textContent = t; };
+  const svg = document.querySelector('.stage svg');
+  if (!svg) return;
+  say('Taking the screenshot...');
+  const v = VIEW || FULL;
+  const scale = v.w < 960 ? 2 : 1;
+  const W = 1920 * scale, H = 1080 * scale;
+  const clone = svg.cloneNode(true);
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  clone.setAttribute('width', W); clone.setAttribute('height', H);
+  clone.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
+  clone.querySelectorAll('.hitbox').forEach(e => e.remove());
+  // Images go in as data, or the browser leaves them out of the picture.
+  const toData = async href => {
+    if (!href || href.startsWith('data:')) return href;
+    try {
+      const blob = await (await fetch(href)).blob();
+      return await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+    } catch (e) { return null; }
+  };
+  const cache = {};
+  for (const img of clone.querySelectorAll('image')) {
+    const href = img.getAttribute('href');
+    if (!(href in cache)) cache[href] = await toData(href);
+    if (cache[href]) img.setAttribute('href', cache[href]); else img.remove();
+  }
+  const text = new XMLSerializer().serializeToString(clone);
+  const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
+  const pic = new Image();
+  await new Promise((ok, fail) => { pic.onload = ok; pic.onerror = fail; pic.src = url; }).catch(() => {});
+  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#11161c'; ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(pic, 0, 0, W, H);
+  URL.revokeObjectURL(url);
+  let png;
+  try { png = canvas.toDataURL('image/png'); } catch (e) { say('The browser blocked the screenshot (outside images).'); return; }
+  if (DATA.live) {
+    try {
+      const r = await fetch('/shot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ png }) });
+      const j = await r.json();
+      say(j.file ? 'Saved ' + j.file : 'Could not save it.');
+    } catch (e) { say('Could not reach the fake game to save it.'); }
+  } else {
+    const a = document.createElement('a');
+    a.href = png; a.download = `${(DATA.title || 'addon').replace(/[^\w-]+/g, '-')}-${Date.now()}.png`;
+    document.body.append(a); a.click(); a.remove();
+    say('Downloaded ' + a.download);
+  }
+}
+function Zoomable(svg) {
+  const toSvg = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const m = svg.getScreenCTM(); return m ? p.matrixTransform(m.inverse()) : { x: 960, y: 540 }; };
+  svg.addEventListener('wheel', e => { e.preventDefault(); const p = toSvg(e); ZoomBy(e.deltaY > 0 ? 1.15 : 1 / 1.15, p.x, p.y); }, { passive: false });
+  svg.addEventListener('mousedown', e => { if (e.button !== 0) return; PAN = { svg, v: { ...(VIEW || FULL) }, cx: e.clientX, cy: e.clientY, moved: false }; });
+  // a drag that ends on a button isn't a click on it
+  svg.addEventListener('click', e => { if (PAN_MOVED) { e.stopPropagation(); e.preventDefault(); PAN_MOVED = false; } }, true);
+}
+// One set of window listeners for panning, whichever picture is on screen.
+let PAN = null, PAN_MOVED = false;
+window.addEventListener('mousemove', e => {
+  if (!PAN) return;
+  if (!PAN.moved && Math.hypot(e.clientX - PAN.cx, e.clientY - PAN.cy) < 5) return;
+  PAN.moved = true; DRAGGING = true; PAN.svg.style.cursor = 'grabbing';
+  const m = PAN.svg.getScreenCTM(); if (!m) return;
+  const dx = (e.clientX - PAN.cx) / m.a, dy = (e.clientY - PAN.cy) / m.d;
+  VIEW = { x: PAN.v.x - dx, y: PAN.v.y - dy, w: PAN.v.w, h: PAN.v.h };
+  PAN.svg.setAttribute('viewBox', ViewBox());
+});
+window.addEventListener('mouseup', () => {
+  if (!PAN) return;
+  PAN_MOVED = PAN.moved; PAN.svg.style.cursor = ''; PAN = null;
+  setTimeout(() => { DRAGGING = false; PAN_MOVED = false; }, 50);
+});
+function Stage(scene) {
+  const fr = scene.frames.filter(f => f.layer !== 'HIGHLIGHT');
+  if (!fr.length) return $('div', { class: 'muted' }, 'No windows in this step.');
+  const ours = fr.filter(f => !f.game);
+  const box = ours.length ? ours : fr;
+  let L = Infinity, R = -Infinity, T = -Infinity, B = Infinity;
+  for (const f of box) { if (f.kind === 'FontString' && !f.text) continue; L = Math.min(L, f.l); R = Math.max(R, f.r); T = Math.max(T, f.t); B = Math.min(B, f.b); }
+  FIT = { x: L, y: 1080 - T, w: R - L, h: T - B };
+  const svg = S('svg', { viewBox: ViewBox(), preserveAspectRatio: 'xMidYMid meet', style: 'display:block;width:100%;height:100%' });
+  Zoomable(svg);
+  const defs = S('defs'); defs.innerHTML = DEFS; svg.append(defs);
+  if (WHOLE) Screen(svg, scene);
+  const Y = f => 1080 - f.t, H = f => f.t - f.b, W = f => f.r - f.l;
+  const add = (el, f) => { Hover(el, f); if (DATA.live) Live(el, f); return el; };
+  const hitboxes = [];
+  const portraits = [];
+  for (const f of fr) {
+    const b = { x: f.l, y: Y(f), width: Math.max(W(f), 0.5), height: Math.max(H(f), 0.5) };
+    const op = f.alpha ?? 1;
+    // Live: anything clickable (button, tab, row, checkbox, text box) takes clicks on its whole
+    // box, not just on the letters of its text. Drawn before its own parts, so they sit on top
+    // and click the same thing.
+    if (DATA.live && f.click && f.click === f.id && !f.game) {
+      const box = S('rect', { ...b, class: 'hitbox', fill: 'transparent' });
+      Live(box, f); Hover(box, f);
+      box.setAttribute('class', 'hitbox click');
+      svg.append(box);
+      hitboxes.push(box);
+    }
+    if (f.game) { if (f.depth === 0) { svg.append(add(S('rect', { ...b, fill: 'rgba(255,255,255,0.03)', stroke: '#7a8290', 'stroke-dasharray': '6 4', rx: 6 }), f)); Text(svg, { text: f.name, font: 'GameFontDisableSmall' }, f.l + 10, Y(f) + 14, 'start'); } continue; }
+    if (/Model/.test(f.kind || '')) { Model(svg, b); continue; }
+    if (f.depth === 0 && f.kind === 'Frame' || f.portrait) { add(Window(svg, b, f), f); if (f.portrait) portraits.push([f, b]); continue; }
+    if (f.kind === 'ScrollFrame' || f.kind === 'Slider') continue;
+    if (f.header) { svg.append(add(S('rect', { ...b, rx: 3, fill: 'url(#bronze)', stroke: '#8a6a32' }), f)); continue; }
+    if (f.kind === 'Button' && /UIPanelCloseButton/.test(f.template || '') || f.text === 'X') {
+      svg.append(add(S('rect', { ...b, rx: 4, fill: 'url(#red)', stroke: '#c9a227', 'stroke-width': 1.2 }), f));
+      svg.append(S('path', { d: `M${f.l + W(f) * .3} ${Y(f) + H(f) * .3} L${f.l + W(f) * .7} ${Y(f) + H(f) * .7} M${f.l + W(f) * .7} ${Y(f) + H(f) * .3} L${f.l + W(f) * .3} ${Y(f) + H(f) * .7}`, stroke: '#ffd100', 'stroke-width': 2.2 }));
+      continue;
+    }
+    if (f.kind === 'Button' && f.template && /UIPanelButton/.test(f.template)) {
+      svg.append(add(S('rect', { ...b, rx: 4, fill: f.enabled === false ? 'url(#redoff)' : 'url(#red)', stroke: '#000', 'stroke-width': 1.5 }), f));
+      svg.append(S('rect', { x: b.x + 1.5, y: b.y + 1.5, width: Math.max(0, b.width - 3), height: Math.max(0, b.height / 2 - 1), rx: 3, fill: 'url(#gloss)' }));
+      svg.append(S('rect', { x: b.x + .75, y: b.y + .75, width: Math.max(0, b.width - 1.5), height: Math.max(0, b.height - 1.5), rx: 3.5, fill: 'none', stroke: '#e0a060', 'stroke-opacity': .35 }));
+      continue;
+    }
+    if (f.bd && f.kind !== 'Texture') {
+      const edge = f.bdedge ? rgb(f.bdedge) : /Gold/.test(f.bd.edge || '') ? '#c9a227' : /Tooltip/.test(f.bd.edge || '') ? '#7a7a7a' : '#6a5a3a';
+      const fill = f.bdbg ? rgb(f.bdbg) : f.bd.bg ? 'url(#inset)' : 'none';
+      svg.append(add(S('rect', { ...b, rx: 4, fill, stroke: f.checked ? '#ffd100' : edge, 'stroke-width': /Gold|Dialog/.test(f.bd.edge || '') ? 3 : 1.4, opacity: op }), f));
+      continue;
+    }
+    if (f.kind === 'CheckButton') {
+      svg.append(add(S('rect', { x: f.l + 4, y: Y(f) + 4, width: Math.max(1, Math.min(W(f), H(f)) - 8), height: Math.max(1, Math.min(W(f), H(f)) - 8), rx: 3, fill: '#0b0b0b', stroke: '#8a7a5a', 'stroke-width': 1.5 }), f));
+      if (f.checked) svg.append(S('path', { d: `M${f.l + 8} ${Y(f) + H(f) * .5} l${H(f) * .17} ${H(f) * .2} l${H(f) * .33} -${H(f) * .38}`, stroke: '#ffd100', 'stroke-width': 3.2, fill: 'none', 'stroke-linecap': 'round', style: 'filter:drop-shadow(0 0 2px #000)' }));
+      continue;
+    }
+    if (f.kind === 'EditBox') {
+      svg.append(add(S('rect', { ...b, rx: 3, fill: '#050505', stroke: '#5a5a5a', 'stroke-width': 1.2 }), f));
+      if (f.text) Text(svg, { ...f, font: f.font || 'GameFontHighlight' }, f.l + 5, Y(f) + H(f) / 2, 'start'); continue;
+    }
+    if (f.kind === 'StatusBar') {
+      svg.append(add(S('rect', { ...b, fill: '#111', stroke: '#000' }), f));
+      const pct = f.max ? Math.max(0, Math.min(1, (f.value || 0) / f.max)) : 0;
+      svg.append(S('rect', { x: f.l, y: Y(f), width: W(f) * pct, height: H(f), fill: f.barcolor ? rgb(f.barcolor, 1) : '#3f6fd8' }));
+      continue;
+    }
+    if (f.kind === 'Texture') {
+      const icon = ICON(f.tex);
+      if (icon) {
+        svg.append(add(S('image', { ...b, href: icon, preserveAspectRatio: 'none', opacity: op, filter: f.desat ? 'url(#gray)' : '' }), f));
+        svg.append(S('rect', { ...b, fill: 'none', stroke: '#000', 'stroke-width': 1 }));
+        continue;
+      }
+      if (/CheckButtonHilight|Highlight/i.test(f.tex || '')) continue;
+      if (f.color && f.color[3] > 0.02) svg.append(add(S('rect', { ...b, fill: rgb(f.color, Math.min(f.color[3], 0.95)) }), f));
+      continue;
+    }
+    if (f.kind === 'FontString' && f.text) {
+      const j = f.justify || (f.wide ? 'LEFT' : null);
+      const anchor = j === 'LEFT' ? 'start' : j === 'RIGHT' ? 'end' : 'middle';
+      const x = anchor === 'start' ? f.l : anchor === 'end' ? f.r : f.l + W(f) / 2;
+      add(Text(svg, f, x, Y(f) + H(f) / 2, anchor, f.wide), f);
+    }
+  }
+  for (const [f, b] of portraits) Portrait(svg, f, b);
+  return $('div', {}, ZoomBar(), $('div', { class: 'stage' }, svg));
+}
+function Hover(el, f) {
+  el.addEventListener('mousemove', e => { tip.style.display = 'block'; tip.style.left = e.clientX + 12 + 'px'; tip.style.top = e.clientY + 12 + 'px';
+    tip.textContent = `${f.kind}${f.name ? ' ' + f.name : ''}${f.text ? ': "' + f.text + '"' : ''}  ${Math.round(f.r - f.l)}x${Math.round(f.t - f.b)} at (${Math.round(f.l)}, ${Math.round(1080 - f.t)})${f.out ? '  OUTSIDE ITS WINDOW' : ''}${f.enabled === false ? '  disabled' : ''}`; });
+  el.addEventListener('mouseleave', () => tip.style.display = 'none');
+}
+const BAGNAME = { 0: 'Backpack', 1: 'Bag 1', 2: 'Bag 2', 3: 'Bag 3', 4: 'Bag 4', 5: 'Reagent bag', 6: 'Bank tab 1', 7: 'Bank tab 2' };
+function Bags(state, moves, label) {
+  const hit = new Set((moves || []).map(m => m.to.join(':')));
+  const g = $('div', { class: 'grid' });
+  for (const b of state) {
+    if (!b.slots.some(Boolean) && b.bag > 0 && b.bag < 5) continue;
+    const s = $('div', { class: 'slots' });
+    b.slots.forEach((it, i) => { const d = $('div', { class: 'slot' + (hit.has(b.bag + ':' + (i + 1)) ? ' moved' : ''), title: it ? `${it.name} x${it.n}` : 'empty' });
+      if (it) { d.append($('span', {}, it.name.split(' ').map(w => w[0]).join(''))); d.append(String(it.n)); } s.append(d); });
+    g.append($('div', { class: 'bag' }, $('b', {}, BAGNAME[b.bag] || 'Bag ' + b.bag), s));
+  }
+  return $('div', {}, $('h4', {}, label), g);
+}
+let CURRENT = 0;
+function Show(i) {
+  i = Math.max(0, Math.min(DATA.scenes.length - 1, i));
+  CURRENT = i;
+  try { location.hash = 's' + (i + 1); } catch (e) {}
+  const sc = DATA.scenes[i], main = document.getElementById('main');
+  main.innerHTML = '';
+  document.querySelectorAll('#nav .sc').forEach(b => b.classList.toggle('on', Number(b.dataset.i) === i));
+  const mine = document.querySelector(`#nav .sc[data-i="${i}"]`);
+  if (mine) {
+    mine.closest('.grp').classList.remove('closed');
+    // scroll only the sidebar, never the page
+    const top = mine.offsetTop - nav.offsetTop;
+    if (top < nav.scrollTop || top > nav.scrollTop + nav.clientHeight - 30) nav.scrollTop = top - nav.clientHeight / 2;
+  }
+  const prev = $('button', {}, '◀ Prev'), next = $('button', {}, 'Next ▶');
+  prev.disabled = i === 0; next.disabled = i === DATA.scenes.length - 1;
+  prev.onclick = () => Show(i - 1); next.onclick = () => Show(i + 1);
+  main.append($('div', { class: 'pager' }, prev, next, $('span', { class: 'muted' }, `Scene ${i + 1} of ${DATA.scenes.length}  (arrow keys work too)`)));
+  if (DATA.problems.length) main.append($('div', { class: 'card problems' }, $('b', {}, `${DATA.problems.length} problems found`), $('ul', {}, ...DATA.problems.map(p => $('li', {}, p)))));
+  main.append($('div', { class: 'card' }, $('h2', {}, sc.title), $('p', { class: 'muted' }, sc.note || ''), Stage(sc)));
+  if (sc.before && sc.moves) {
+    const d = $('details', { class: 'card' }, $('summary', {}, `Bags before/after (${sc.moves.length} moves)`));
+    d.append(Bags(sc.before, null, 'Before'), Bags(sc.bags, sc.moves, 'After (green = where something landed)'));
+    d.append($('pre', {}, sc.moves.map(m => `${m.id}  ${BAGNAME[m.from[0]]} slot ${m.from[1]}  ->  ${BAGNAME[m.to[0]]} slot ${m.to[1]}`).join('\n') || 'nothing moved'));
+    main.append(d);
+  }
+  if (sc.chat && sc.chat.length) main.append($('details', { class: 'card' }, $('summary', {}, 'Chat during this step'), $('pre', {}, sc.chat.map(s => String(s).replace(/\|T.*?\|t/g, '').replace(/\|c[0-9a-f]{8}/gi, '').replace(/\|r/g, '').replace(/\|H[^|]*\|h/g, '').replace(/\|h/g, '')).join('\n'))));
+}
+// Live mode: the fake game runs in node (addonmock.js --live); clicks, typing and commands go to it
+// and the screen comes back. Just looking around: nothing here changes the addon's files.
+let LIVE_LAST = '', LIVE_BUSY = false, LIVE_TYPING = false;
+async function LivePost(url, body) {
+  LIVE_BUSY = true;
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    LiveDraw(await r.json(), true);
+  } catch (e) { LiveStatus('The fake game stopped (is addonmock.js --live still running?)'); }
+  LIVE_BUSY = false;
+}
+function Live(el, f) {
+  el.classList.add('hit');
+  if (!f.click) return;
+  el.classList.add('click');
+  el.addEventListener('click', e => {
+    e.stopPropagation();
+    if (f.edit) return LiveEdit(f, e);
+    LivePost('/click', { id: f.click, button: 'LeftButton' });
+  });
+  el.addEventListener('contextmenu', e => { e.preventDefault(); if (!f.edit) LivePost('/click', { id: f.click, button: 'RightButton' }); });
+}
+function LiveEdit(f, e) {
+  const box = document.getElementById('editor');
+  LIVE_TYPING = true;
+  box.value = f.text || '';
+  box.style.left = Math.min(innerWidth - 260, e.clientX) + 'px'; box.style.top = (e.clientY - 14) + 'px'; box.style.width = '240px';
+  box.style.display = 'block'; box.focus(); box.select();
+  const done = send => {
+    box.style.display = 'none'; box.onkeydown = null; box.onblur = null; LIVE_TYPING = false;
+    if (send) LivePost('/type', { id: f.click, text: box.value, enter: true });
+  };
+  box.onkeydown = k => { if (k.key === 'Enter') done(true); if (k.key === 'Escape') done(false); };
+  box.onblur = () => done(true);
+}
+// The log: Lua errors and problems (red), reloads (green), game APIs the fake game stood in for
+// (gold), each once, with the time it showed up. It follows new lines unless you scrolled up.
+const LOGGED = new Set();
+function LogLine(kind, text) {
+  const key = kind + '|' + text;
+  if (LOGGED.has(key)) return;
+  LOGGED.add(key);
+  const log = document.getElementById('livelog');
+  if (!log) return;
+  const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
+  const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  log.append($('div', { class: 'logline ' + kind }, $('span', { class: 'logtime' }, t + ' '), text));
+  const count = document.getElementById('logcount');
+  if (count) count.textContent = String(log.children.length);
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+function LogFrom(state) {
+  const clean = s => String(s).replace(/\|c[0-9a-f]{8}|\|r|\|H[^|]*\|h|\|h|\|T[^|]*\|t/gi, '');
+  for (const p of state.problems || []) {
+    // an older server sends the stand-ins as a problem line
+    const old = /^Missing API \(stubbed, \d+\): (.+)$/.exec(p);
+    if (old) old[1].split(', ').forEach(m => LogLine('stub', 'Stood in for ' + m));
+    else LogLine('error', p);
+  }
+  for (const c of state.chat || []) {
+    const line = clean(c);
+    if (/^LUA ERROR/.test(line)) LogLine('error', line.replace(/^LUA ERROR\s*/, 'Lua error '));
+    else if (/\[AddonMockeryForever\] Reloaded/.test(line)) LogLine('reload', line.replace(/^\[AddonMockeryForever\]\s*/, ''));
+  }
+  for (const n of state.notes || []) LogLine('info', n.text);
+  for (const m of state.missing || []) {
+    if (typeof m === 'string') { LogLine('stub', 'Stood in for ' + m); continue; }
+    if (m.how === 'unknown') LogLine('error', `${m.name} isn't in Forever's API${m.info ? ': ' + m.info : ''}`);
+    else LogLine('stub', `Stood in for ${m.name}${m.info ? ': ' + m.info : ''}`);
+  }
+}
+function LiveStatus(text) { const s = document.getElementById('livestatus'); if (s) s.textContent = text; }
+function LiveDraw(state, force) {
+  // Addon Mockery Forever's page changed on disk: reload to get it (the zoom comes back after).
+  if (state.pageStamp && DATA.pageStamp && state.pageStamp !== DATA.pageStamp && !LIVE_TYPING) {
+    try { sessionStorage.setItem('addonmock-view', JSON.stringify(VIEW)); } catch (e) {}
+    location.reload();
+    return;
+  }
+  if (DRAGGING && !force) return; // not while you're moving the view
+  const key = JSON.stringify(state);
+  if (!force && key === LIVE_LAST) return;
+  LIVE_LAST = key;
+  const main = document.getElementById('main');
+  main.innerHTML = '';
+  main.append($('div', { class: 'card' }, Stage({ frames: state.frames || [], chat: state.chat || [] })));
+  LogFrom(state);
+  LiveStatus('Running. Click buttons, tabs and rows; right-click works; click a text box to type.');
+}
+function LiveStart() {
+  document.body.classList.add('live');
+  document.getElementById('title').append($('span', { class: 'livebadge', title: 'Changes to the addon or to Addon Mockery Forever show up here by themselves.' },
+    $('b', {}, '● '), 'Live: updates when files change · page from ' + new Date().toLocaleTimeString()));
+  // the zoom from before a reload
+  try { const v = JSON.parse(sessionStorage.getItem('addonmock-view') || 'null'); if (v && v.w) VIEW = v; sessionStorage.removeItem('addonmock-view'); } catch (e) {}
+  document.getElementById('sub').textContent = `Version ${DATA.version}, running live in the fake game: click around like in game. Your own drawing in a WoW-like style, not the game's art. Icons need internet.`;
+  const aside = document.querySelector('aside');
+  aside.innerHTML = '';
+  const ctl = $('div', { class: 'ctl' });
+  const cmd = $('input', { placeholder: 'Slash command, e.g. /wsgs' });
+  cmd.addEventListener('keydown', k => { if (k.key === 'Enter' && cmd.value.trim()) { LivePost('/cmd', { line: cmd.value.trim() }); cmd.value = ''; } });
+  const esc = $('button', {}, 'Escape (close the top window)');
+  esc.onclick = () => LivePost('/escape');
+  // Reload addons = /reload in game (the addon files and the fake game, a moment). Restart
+  // Addon Mockery Forever = the whole program again (for changes to Addon Mockery Forever itself); the page waits for it.
+  const reloadBtn = $('button', { title: 'Like /reload in game: loads the addon files again' }, '⟳ Reload addons');
+  reloadBtn.onclick = () => LivePost('/reload', { why: 'Reload addons button' });
+  const restartBtn = $('button', { title: 'Starts Addon Mockery Forever itself again (after changes to Addon Mockery Forever). The page comes back by itself.' }, '⏻ Restart Addon Mockery Forever');
+  restartBtn.onclick = async () => {
+    LiveStatus('Restarting Addon Mockery Forever...');
+    LIVE_BUSY = true;
+    try { await fetch('/restart', { method: 'POST', body: '{}' }); } catch (e) {}
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      if (i < 2) continue; // the old one is still letting go
+      try { const r = await fetch('/state'); if (r.ok) { location.reload(); return; } } catch (e) {}
+    }
+    LIVE_BUSY = false;
+    LiveStatus('Addon Mockery Forever didn\'t come back. Start it again from Addon Mockery Forever.exe.');
+  };
+  ctl.append($('h4', {}, 'Run a command'), cmd, esc, reloadBtn, restartBtn);
+  if ((DATA.events || []).length) {
+    ctl.append($('h4', {}, 'Make something happen'));
+    for (const [label, name] of DATA.events) { const b = $('button', {}, label); b.onclick = () => LivePost('/event', { name }); ctl.append(b); }
+  }
+  const clear = $('button', { class: 'logclear', title: 'Empty the log (new lines still come in)' }, 'Clear');
+  clear.onclick = () => { document.getElementById('livelog').innerHTML = ''; document.getElementById('logcount').textContent = '0'; };
+  ctl.append($('div', { id: 'livestatus', class: 'muted', style: 'font-size:12px' }, 'Connecting...'),
+    $('h4', { class: 'loghead' }, 'Log (', $('span', { id: 'logcount' }, '0'), ')', clear),
+    $('div', { id: 'livelog', class: 'livelog' }));
+  aside.append(ctl);
+  document.addEventListener('keydown', k => { if (k.key === 'Escape' && !LIVE_TYPING && document.activeElement.tagName !== 'INPUT') LivePost('/escape'); });
+  const poll = async () => {
+    if (!LIVE_BUSY && !LIVE_TYPING) {
+      try { const r = await fetch('/tick', { method: 'POST', body: '{}' }); LiveDraw(await r.json(), false); }
+      catch (e) { LiveStatus('The fake game stopped (is addonmock.js --live still running?)'); }
+    }
+    setTimeout(poll, 1500);
+  };
+  fetch('/state').then(r => r.json()).then(s => LiveDraw(s, true)).catch(() => LiveStatus('Can\'t reach the fake game.')).finally(() => setTimeout(poll, 1500));
+}
+
+// Sidebar: scenes grouped by their title without trailing numbers ("Setup step 3" -> "Setup step"),
+// in the order they first show up; search filters; groups fold.
+const nav = document.getElementById('nav');
+const base = t => String(t || '?').replace(/\s*\(?\d+(\/\d+)?\)?\s*$/, '').trim() || String(t);
+function BuildNav(q) {
+  nav.innerHTML = '';
+  q = (q || '').toLowerCase();
+  const groups = [], byName = {};
+  DATA.scenes.forEach((s, i) => {
+    if (q && !String(s.title).toLowerCase().includes(q) && !String(s.note || '').toLowerCase().includes(q)) return;
+    const name = base(s.title);
+    if (!byName[name]) { byName[name] = { name, list: [] }; groups.push(byName[name]); }
+    byName[name].list.push(i);
+  });
+  for (const g of groups) {
+    const box = $('div', { class: 'grp' + (g.list.length > 1 && !q ? ' closed' : '') });
+    const head = $('button', { class: 'gt' }, $('span', {}, g.name), $('span', { class: 'n' }, g.list.length > 1 ? `${g.list.length}` : ''));
+    head.onclick = () => { if (g.list.length > 1) box.classList.toggle('closed'); Show(g.list[0]); };
+    box.append(head);
+    if (g.list.length > 1) for (const i of g.list) {
+      const b = $('button', { class: 'sc', 'data-i': i }, `${i + 1}. ${DATA.scenes[i].title}`);
+      b.onclick = () => Show(i); box.append(b);
+    } else {
+      head.classList.add('sc'); head.dataset.i = g.list[0]; head.style.paddingLeft = '8px';
+    }
+    nav.append(box);
+  }
+  if (!groups.length) nav.append($('div', { class: 'muted', style: 'padding:8px' }, 'No scene matches.'));
+}
+if (DATA.live) {
+  LiveStart();
+} else {
+  document.getElementById('find').addEventListener('input', e => { BuildNav(e.target.value); Show(CURRENT); });
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); Show(CURRENT + 1); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); Show(CURRENT - 1); }
+  });
+  BuildNav('');
+  const start = /^#s(\d+)$/.exec(location.hash || '');
+  Show(start ? Number(start[1]) - 1 : 0);
+}
+</script></body></html>

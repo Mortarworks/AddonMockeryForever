@@ -1,0 +1,12 @@
+{
+  "name": "addonmock",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A fake WoW Forever game client for building addons: test runs, a live page, an MCP server.",
+  "main": "addonmock.js",
+  "bin": { "addonmock": "addonmock.js" },
+  "dependencies": {
+    "fengari": "0.1.5"
+  },
+  "comment": "node_modules holds fengari (MIT) and what it needs: readline-sync (MIT), sprintf-js (BSD-3-Clause), tmp (MIT), copied in so Addon Mockery Forever runs on its own."
+}
