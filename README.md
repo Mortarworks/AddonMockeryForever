@@ -109,6 +109,12 @@ Blizzard's art is in it.
   colors, `SetBackdrop` edges and backgrounds, icons, and the standard templates (panel buttons,
   close buttons, check boxes, input boxes). Text uses the game's Friz Quadrata, and Arial Narrow for
   number and chat fonts.
+- **Window frames:** windows made with the game's templates (`PortraitFrameTemplate`,
+  `ButtonFrameTemplate`) get Forever's own frame: the metal border and corners, the gold portrait
+  ring, the title bar, the rock background and the red close button, placed the way Blizzard's
+  NineSliceLayouts place them. A plain frame with no template or backdrop draws nothing, like in
+  game: only its own textures show. Atlases the game keeps only as hi-res `-2x` versions are used
+  at half size, like the game does.
 - **The screen around your addon** (classic layout): the player frame, minimap border and zoom
   buttons, the main bar's stone strips, action button slots, the micro menu, bags, key ring and chat
   buttons all use the game's own textures, at the classic UI's own positions.
@@ -130,8 +136,9 @@ Blizzard's art is in it.
     node src\addonmock.js list                           the addons in Addons
     node src\addonmock.js link <addon folder> [--copy]   put one in Addons (a junction, or a copy)
     node src\addonmock.js update-docs                    Forever's API docs: fetch what changed
-    node src\addonmock.js <addon...> [--test folder] [--out page.html] [--chat] [--live [port]] [--open] [--no-watch] [--no-art]
+    node src\addonmock.js <addon...> [--test folder] [--out page.html] [--chat] [--live [port]] [--open] [--no-watch] [--no-art] [--strict-port] [--parent <pid>]
 
+- **`--chat`:** prints the chat after a test run. **`--out`:** where the scenes page goes.
 - **`--no-art`:** don't use the game's art and fonts from your install (the plain look).
 - **Addons by name** (from `Addons`) or by path.
   - Several load together in the generic fake game, each with its own namespace and
@@ -144,8 +151,8 @@ Blizzard's art is in it.
   with a line for each call that isn't in Forever.
 - **With a test folder:** the addon's own fakes and scenario run (see below).
 - **`--live [port]`:** the live page at `http://127.0.0.1:8766/` by default.
-  - **The sidebar:** a slash command box, Escape, and buttons from `liveEvents` (open the bank, a
-    vendor, mail, the Auction House...).
+  - **The sidebar:** a slash command box, Escape, Reload and Restart, the Background picker, and
+    buttons from `liveEvents` (open the bank, a vendor, mail, the Auction House...).
   - **Clicking:** click any button, tab, checkbox or row on the fake screen; right-click works too.
     Every clickable thing takes clicks on its whole box, and a soft gold glow shows what a click
     will hit. Click a text box to type in it.
@@ -190,9 +197,10 @@ Blizzard's art is in it.
     (the zoom stays), and changed fake-game Lua (`src\preview.lua`, `src\generic\`, the test
     folder) restarts the game.
 - **Live endpoints** (the page and `mcp.js` use them):
-  - `GET /state` (JSON), `GET /text` (plain text), `GET /icon/<name>.jpg`;
+  - `GET /state` (JSON), `GET /text` (plain text), `GET /icon/<name>.jpg`, `/tex/<key>.png`,
+    `/font/<name>.ttf`, `/bgshot/<screenshot>`;
   - `POST /click {id, button}`, `/type {id, text, enter}`, `/cmd {line}`, `/event {name}`,
-    `/escape`, `/tick`, `/reload`, `/restart`, `/shot {png}`.
+    `/move {id, dx, dy}`, `/bg {id}`, `/escape`, `/tick`, `/reload`, `/restart`, `/shot {png}`.
 
 From code:
 
@@ -241,10 +249,11 @@ The frame mock must record `_shown`, `_regions`, `_children`, `_kind` and `_name
 
 ## Files
 
-What you use sits at the top; the source is in `src\`. It's its own local git repository (`main`).
-`.gitignore` keeps out:
+What you use sits at the top; the source is in `src\`. The repository is
+https://github.com/generalwrex/AddonMockeryForever (MIT, see `LICENSE`); releases there carry a
+ready-to-run zip with the exe. `.gitignore` keeps out:
 
-- `Addons\` (links to real addons) and `addons.json` (yours);
+- `Addons\` (links to real addons), `addons.json` and `settings.json` (yours);
 - the built exe, `launcher-last.txt` and preview pages;
 - `apidocs\`, `gameart\`, `icons\` and `screenshots\` (Blizzard's text and art, made on each PC);
 - `addonmock-live.log`.
@@ -253,7 +262,7 @@ The files:
 
 - `Addon Mockery Forever.exe`: the launcher; `close-all.bat`: stops everything.
 - `Addons\`, `addons.json` (yours) and `addons.example.json`: the addons, and their test folders.
-- `README.md`: this file.
+- `README.md`: this file; `LICENSE`: MIT.
 - `src\addonmock.js`: the runner, live server and CLI.
 - `src\apidocs.js`: Forever's API docs and UI code (download, updates, the lookup, the game build).
 - `src\gameart.js`: the game's art and fonts from your install (textures, atlases, fonts, the cache).
@@ -263,7 +272,7 @@ The files:
 - `src\preview.lua`: Snap, ShownWindows, Problem, the Live* calls and LiveText.
 - `src\preview-template.html`: the page (scenes, or live).
 - `src\generic\`: the fake game for any addon.
-  - `frames.lua`: frames, layout and timers.
+  - `frames.lua`: frames, layout, text metrics and timers.
   - `missing.lua`: stand-ins and Forever API checks.
   - `api.lua`: the common API and the game windows.
   - `start.lua`: logging in.
