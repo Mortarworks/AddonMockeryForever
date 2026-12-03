@@ -15,6 +15,7 @@ const path = require('path');
 const HOME = path.join(__dirname, '..');
 const CACHE = path.join(HOME, 'gameart');
 const ATLAS_DB = 897470, ATLAS_MEMBER_DB = 897532; // file ids of UiTextureAtlas / UiTextureAtlasMember
+const LOADING_DB = 1266541; // LoadingScreens: field 4 = the 16:9 picture's file id
 // Fonts the page uses: the default UI font and the numbers / chat font.
 const FONTS = { friz: 'FRIZQT__.TTF', arialn: 'ARIALN.TTF' };
 
@@ -98,6 +99,18 @@ class GameArt {
       if (fs.existsSync(file)) buf = fs.readFileSync(file);
       else {
         let raw = null;
+        // 's' + id: a big picture (loading screen) at half size, so pages stay light.
+        if (/^s\d+$/.test(key) && this.open()) {
+          const b = this.casc.byId(Number(key.slice(1)));
+          if (b) {
+            const blp = require('./blp.js'), d = blp.decode(b), w = d.width >> 1, h = d.height >> 1, half = Buffer.alloc(w * h * 4);
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) {
+              const at = ((y * 2) * d.width + x * 2) * 4 + c;
+              half[(y * w + x) * 4 + c] = (d.rgba[at] + d.rgba[at + 4] + d.rgba[at + d.width * 4] + d.rgba[at + d.width * 4 + 4]) >> 2;
+            }
+            buf = blp.png({ width: w, height: h, rgba: half });
+          }
+        }
         if (/^\d+$/.test(key) && this.open()) raw = this.casc.byId(Number(key));
         else if (key[0] === 'x' && this.exported) raw = fs.readFileSync(path.join(this.exported, Buffer.from(key.slice(1), 'base64url').toString() + '.blp'));
         if (raw) {
@@ -186,6 +199,118 @@ class GameArt {
     for (const [k, p] of Object.entries(want)) { const key = this.key(p); if (key) t[k] = key; }
     return t;
   }
+  // The classic game screen's own pieces (bars, minimap, player frame, micro menu, chat buttons).
+  screenArt() {
+    const t = {};
+    if (!this.available()) return t;
+    const want = {
+      bar: 'Interface\\MainMenuBar\\UI-MainMenuBar-Dwarf', pageUp: 'Interface\\MainMenuBar\\UI-MainMenu-ScrollUpButton-Up',
+      pageDown: 'Interface\\MainMenuBar\\UI-MainMenu-ScrollDownButton-Up', status: 'Interface\\TargetingFrame\\UI-StatusBar',
+      unitFrame: 'Interface\\TargetingFrame\\UI-TargetingFrame', slot: 'Interface\\Buttons\\UI-Quickslot2', emptySlot: 'Interface\\Buttons\\UI-Quickslot',
+      backpack: 'Interface\\Buttons\\Button-Backpack-Up', keyring: 'Interface\\Buttons\\UI-Button-KeyRing',
+      mmBorder: 'Interface\\Minimap\\UI-Minimap-Border', zoomIn: 'Interface\\Minimap\\UI-Minimap-ZoomInButton-Up',
+      zoomOut: 'Interface\\Minimap\\UI-Minimap-ZoomOutButton-Up', mmArrow: 'Interface\\Minimap\\MinimapArrow',
+      chat: 'Interface\\ChatFrame\\UI-ChatIcon-Chat-Up', chatUp: 'Interface\\ChatFrame\\UI-ChatIcon-ScrollUp-Up',
+      chatDown: 'Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up', chatEnd: 'Interface\\ChatFrame\\UI-ChatIcon-ScrollEnd-Up',
+      microCharacter: 'Interface\\Buttons\\UI-MicroButtonCharacter-Up', microSpellbook: 'Interface\\Buttons\\UI-MicroButton-Spellbook-Up',
+      microTalents: 'Interface\\Buttons\\UI-MicroButton-Talents-Up', microQuest: 'Interface\\Buttons\\UI-MicroButton-Quest-Up',
+      microSocials: 'Interface\\Buttons\\UI-MicroButton-Socials-Up', microLFG: 'Interface\\Buttons\\UI-MicroButton-LFG-Up',
+      microMainMenu: 'Interface\\Buttons\\UI-MicroButton-MainMenu-Up', microHelp: 'Interface\\Buttons\\UI-MicroButton-Help-Up',
+    };
+    for (const [k, p] of Object.entries(want)) { const key = this.key(p); if (key) t[k] = key; }
+    return t;
+  }
+  // Forever's own wide loading screens (from the LoadingScreens table), as half-size picture keys.
+  loadingScreens() {
+    if (this.loading) return this.loading;
+    this.loading = [];
+    if (!this.open()) return this.loading;
+    try {
+      const t = require('./db2.js').read(this.casc.byId(LOADING_DB));
+      const ids = [...new Set(t.records.map(r => r.values[4]).filter(id => id && this.casc.byFdid.has(id)))];
+      // A calm, readable one first when it's there.
+      ids.sort((a, b) => (b === 7950679) - (a === 7950679));
+      this.loading = ids.map(id => 's' + id);
+    } catch (e) {}
+    return this.loading;
+  }
+  // The player's screenshots from every game version in this install (_forever_, _classic_era_...),
+  // Forever's first, then newest first: [{ name: "flavor/file", file }].
+  screenshots() {
+    if (!this.root) return [];
+    const out = [];
+    let flavors = [];
+    try { flavors = fs.readdirSync(this.root).filter(d => /^_\w+_$/.test(d)); } catch (e) {}
+    for (const flavor of flavors) {
+      const dir = path.join(this.root, flavor, 'Screenshots');
+      try {
+        for (const f of fs.readdirSync(dir)) {
+          if (!/\.(jpe?g|png)$/i.test(f)) continue;
+          out.push({ name: flavor.replace(/_/g, '') + '/' + f, file: path.join(dir, f), forever: flavor === '_forever_', at: fs.statSync(path.join(dir, f)).mtimeMs });
+        }
+      } catch (e) {}
+    }
+    return out.sort((a, b) => (b.forever - a.forever) || (b.at - a.at));
+  }
+  // The fake screen's background. Choices: "loading:<file id>" (Forever's loading-screen art),
+  // "shot:<file name>" (one of your screenshots, cropped to its middle, away from your own UI), or
+  // "plain". The pick is kept in settings.json (yours, not in git).
+  backgrounds() {
+    const out = this.loadingScreens().map((k, i) => ({ id: 'loading:' + k.slice(1), label: `Forever loading screen ${i + 1}` }));
+    for (const s of this.screenshots()) {
+      const [flavor, file] = s.name.split('/');
+      const m = /(\d\d)(\d\d)(\d\d)_(\d\d)(\d\d)/.exec(file);
+      out.push({ id: 'shot:' + s.name, label: `Screenshot (${flavor}) ${m ? `${m[1]}/${m[2]}/${m[3]} ${m[4]}:${m[5]}` : file}` });
+    }
+    return out;
+  }
+  backgroundChoice() {
+    let id = null;
+    try { id = JSON.parse(fs.readFileSync(path.join(HOME, 'settings.json'), 'utf8')).background; } catch (e) {}
+    const list = this.backgrounds();
+    if (id === 'plain' || (id && list.some(b => b.id === id))) return id;
+    return list.length ? list[0].id : 'plain';
+  }
+  setBackground(id) {
+    const file = path.join(HOME, 'settings.json');
+    let s = {};
+    try { s = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {}
+    s.background = id;
+    fs.writeFileSync(file, JSON.stringify(s, null, 2));
+  }
+  // { url, tc } for the page; live = server URLs, else a data: URL put inside the page.
+  background(live) {
+    const id = this.backgroundChoice();
+    if (!id || id === 'plain') return null;
+    if (id.startsWith('loading:')) {
+      const key = 's' + id.slice(8), b = this.png(key);
+      if (!b) return null;
+      // The picture is letterboxed: keep the painted middle band.
+      const size = GameArt.imageSize(b), tc = [0, 1, 0.16, 0.84];
+      return { id, ...size, tc, url: live ? `/tex/${key}.png` : 'data:image/png;base64,' + b.toString('base64') };
+    }
+    const shot = this.screenshots().find(s => 'shot:' + s.name === id);
+    if (!shot) return null;
+    const buf = fs.readFileSync(shot.file), size = GameArt.imageSize(buf);
+    // The middle of the shot: your own bars, chat, minimap and unit frames sit around the edges.
+    const tc = [0.22, 0.78, 0.03, 0.72];
+    return { id, ...size, tc, url: live ? '/bgshot/' + encodeURIComponent(shot.name) : `data:image/${/png$/i.test(shot.name) ? 'png' : 'jpeg'};base64,` + buf.toString('base64') };
+  }
+  // Width and height of a PNG or JPEG file's picture (read from its header).
+  static imageSize(buf) {
+    if (buf[0] === 0x89 && buf.toString('latin1', 1, 4) === 'PNG') return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+    if (buf[0] === 0xff && buf[1] === 0xd8) {
+      let p = 2;
+      while (p + 9 < buf.length) {
+        if (buf[p] !== 0xff) { p++; continue; }
+        const m = buf[p + 1], len = buf.readUInt16BE(p + 2);
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { w: buf.readUInt16BE(p + 7), h: buf.readUInt16BE(p + 5) };
+        p += 2 + len;
+      }
+    }
+    return { w: 1920, h: 1080 };
+  }
+  screenshotFile(name) { const s = this.screenshots().find(x => x.name === name); return s ? s.file : null; }
   // For a page saved to a file: every image it needs as a data: URL, and the fonts.
   inline(scenes, extraKeys = []) {
     const keys = new Set(extraKeys);

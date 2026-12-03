@@ -184,8 +184,9 @@ function run(opts) {
   if (opts.art !== false) {
     const art = new (require('./gameart.js').GameArt)(g.dirs);
     for (const s of out.scenes) art.annotate(s.frames);
-    const tpl = art.templateArt(), inl = art.inline(out.scenes, Object.values(tpl));
-    if (Object.keys(inl.images).length || Object.keys(inl.fonts).length) out.art = { tpl, real: art.available(), ...inl };
+    const tpl = art.templateArt(), screen = art.screenArt();
+    const inl = art.inline(out.scenes, [...Object.values(tpl), ...Object.values(screen)]);
+    if (Object.keys(inl.images).length || Object.keys(inl.fonts).length) out.art = { tpl, screen, bg: art.background(false), real: art.available(), ...inl };
     console.log(art.describe());
   }
 
@@ -312,10 +313,20 @@ function live(opts) {
     if (g.testDir !== GENERIC) watchSelf(g.testDir, 'test');
   }
   const data = { live: true, title: g.title, version: g.version, logo: g.logo, events: g.config.liveEvents || [], pageStamp,
-    art: { tpl: art.templateArt(), real: art.available(), fonts: Object.fromEntries(art.fonts().map(n => [n, `/font/${n}.ttf`])) } };
+    art: { tpl: art.templateArt(), screen: art.screenArt(), real: art.available(), fonts: Object.fromEntries(art.fonts().map(n => [n, `/font/${n}.ttf`])) } };
+  // The background is read per page load, so picking another one shows on the next reload.
+  const pageData = () => ({ ...data, pageStamp, art: { ...data.art, bg: art.background(true), bgs: art.backgrounds(), bgId: art.backgroundChoice() } });
   const server = http.createServer((req, res) => {
     const send = (code, type, body) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
-    if (req.method === 'GET' && (req.url === '/' || req.url.startsWith('/?'))) return send(200, 'text/html; charset=utf-8', page({ ...data, pageStamp }));
+    if (req.method === 'GET' && (req.url === '/' || req.url.startsWith('/?'))) return send(200, 'text/html; charset=utf-8', page(pageData()));
+    // One of your Forever screenshots, as the fake screen's background (only files in that folder).
+    const shot = req.method === 'GET' && /^\/bgshot\/([^/]+)$/.exec(req.url);
+    if (shot) {
+      const file = art.screenshotFile(decodeURIComponent(shot[1]));
+      if (!file) return send(404, 'text/plain', 'no screenshot');
+      res.writeHead(200, { 'Content-Type': /png$/i.test(file) ? 'image/png' : 'image/jpeg', 'Cache-Control': 'max-age=604800' });
+      return res.end(fs.readFileSync(file));
+    }
     if (req.method === 'GET' && req.url === '/state') return send(200, 'application/json', JSON.stringify(state()));
     if (req.method === 'GET' && req.url === '/text') {
       // What's on screen as text: windows, clickable [ids], text boxes, checkboxes; then chat and problems.
@@ -385,6 +396,12 @@ function live(opts) {
         fs.writeFileSync(file, Buffer.from(m[1], 'base64'));
         console.log('screenshot: ' + file);
         return send(200, 'application/json', JSON.stringify({ file }));
+      }
+      // Pick the fake screen's background (see gameart.js backgrounds()); open pages reload.
+      if (req.url === '/bg') {
+        if (a.id !== 'plain' && !art.backgrounds().some(b => b.id === a.id)) return send(400, 'application/json', '{"error":"unknown background"}');
+        art.setBackground(a.id); pageStamp = Date.now();
+        return send(200, 'application/json', JSON.stringify({ ok: true, pageStamp }));
       }
       if (req.url === '/click') call('LiveClick', [a.id, a.button || 'LeftButton']);
       else if (req.url === '/type') call('LiveType', [a.id, a.text || '', a.enter ? '1' : '']);

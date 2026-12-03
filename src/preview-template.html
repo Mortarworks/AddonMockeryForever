@@ -59,6 +59,7 @@ body.live .stage svg .hitbox { pointer-events:all; }
 body.live .stage svg .hitbox:hover { fill:rgba(255, 209, 0, .14); stroke:rgba(255, 209, 0, .55); stroke-width:1; }
 .ctl { padding:10px; display:flex; flex-direction:column; gap:8px; overflow:auto; }
 .ctl input { margin:0; }
+.ctl .bgpick { background:#050505; color:#ffd100; border:1px solid #4a3a1e; border-radius:5px; padding:5px 6px; font:12px Georgia, serif; width:100%; }
 .ctl button { border:1px solid #4a3a1e; background:linear-gradient(#2b2418,#17130c); color:#ffd100; padding:6px 10px; border-radius:5px; cursor:pointer; font:13px Georgia, serif; text-align:left; }
 .ctl button:hover { background:linear-gradient(#3a301e,#1f190f); }
 .ctl h4 { margin:6px 0 0; color:#9a948a; font-weight:normal; font-size:12px; }
@@ -282,7 +283,138 @@ const BAR1 = ['spell_frost_frostbolt02', 'spell_fire_flamebolt', 'spell_fire_fir
   'spell_frost_icestorm', 'spell_arcane_starfire', 'spell_fire_selfdestruct', 'spell_frost_frostarmor02', 'spell_holy_magicalsentry', 'spell_shadow_detectlesserinvisibility'];
 const BAR2 = ['inv_misc_food_15', 'inv_drink_07', 'inv_misc_rune_01', 'spell_arcane_portalundercity', 'spell_arcane_teleportundercity', 'inv_potion_76',
   'inv_misc_gem_sapphire_01', 'spell_frost_glacier', 'spell_arcane_arcaneresilience', 'spell_nature_slow', 'spell_fire_firearmor', 'spell_frost_chillingblast'];
+// The background picture (Forever loading screen or a screenshot), cropped to tc and filling the screen.
+function Background(svg) {
+  const bg = ART && ART.bg;
+  if (!bg || !bg.url) return false;
+  const [l, r, t, b] = bg.tc || [0, 1, 0, 1], W = bg.w || 1920, H = bg.h || 1080;
+  const inner = S('svg', { x: 0, y: 0, width: 1920, height: 1080, viewBox: `${l * W} ${t * H} ${(r - l) * W} ${(b - t) * H}`, preserveAspectRatio: 'xMidYMid slice' });
+  inner.append(S('image', { x: 0, y: 0, width: W, height: H, href: bg.url, preserveAspectRatio: 'none' }));
+  svg.append(S('rect', { x: 0, y: 0, width: 1920, height: 1080, fill: '#111' }));
+  svg.append(inner);
+  svg.append(S('rect', { x: 0, y: 0, width: 1920, height: 1080, fill: '#000', opacity: .12 }));
+  return true;
+}
+// The classic game screen with the game's own art (from the player's install). Positions are the
+// classic UI's, scaled so the main bar spans the same 1466 px as the plain drawing.
+function ScreenReal(svg, scene) {
+  const A = ART.screen, s = 1466 / 1024, X0 = 226, bot = 1080;
+  const put = el => el && svg.append(el);
+  const icon = (n, x, y, w, h) => svg.append(S('image', { href: ZI(n), x, y, width: w, height: h ?? w }));
+  // Slot art (UI-Quickslot2) is drawn 66/36 the size of the button it frames.
+  const slot = (x, y, size) => A.slot && put(ArtImg(A.slot, { x: x - size * 15 / 36, y: y - size * 15 / 36, width: size * 66 / 36, height: size * 66 / 36 }));
+  const tinted = (key, b, c) => { const f = Tint(c); put(ArtImg(key, b, null, f ? { filter: f } : {})); };
+  const defs = S('defs'); defs.innerHTML = '<radialGradient id="mm" cx=".5" cy=".5" r=".55"><stop offset="0" stop-color="#5a6a3a"/><stop offset="1" stop-color="#26301a"/></radialGradient>';
+  svg.append(defs);
+
+  // Player frame (top left): the target frame art turned around, portrait, name, level, bars.
+  const ps = 1.3, px = -19 * ps, py = -4 * ps;
+  const P = (x, y, w, h) => ({ x: px + x * ps, y: py + y * ps, width: w * ps, height: h * ps });
+  const por = P(42, 12, 64, 64), cx = por.x + por.width / 2, cy = por.y + por.height / 2;
+  svg.append(S('circle', { cx, cy, r: por.width / 2, fill: '#1a1208' }));
+  {
+    // Your portrait: the addon's logo, else an Undead face (Undercity is the zone).
+    const clip = S('clipPath', { id: 'playerpor' }); clip.append(S('circle', { cx, cy, r: por.width / 2 })); svg.append(clip);
+    svg.append(S('image', { href: DATA.logo || ZI('achievement_character_undead_male'), ...por, 'clip-path': 'url(#playerpor)', preserveAspectRatio: 'xMidYMid slice' }));
+  }
+  const hp = P(106, 41, 119, 12), mp = P(106, 52, 119, 12);
+  for (const [b, c] of [[hp, [0, 1, 0]], [mp, [0, 0, 1]]]) {
+    svg.append(S('rect', { ...b, fill: '#000', opacity: .6 }));
+    if (A.status) tinted(A.status, b, c); else svg.append(S('rect', { ...b, fill: rgb(c, 1) }));
+  }
+  if (A.unitFrame) put(ArtImg(A.unitFrame, P(0, 0, 232, 100), [1, 0.09375, 0, 0.78125]));
+  Text(svg, { text: 'You', font: 'GameFontNormalSmall' }, px + 166 * ps, py + 31 * ps, 'middle');
+  Text(svg, { text: '60', font: 'GameFontNormalSmall' }, px + 53 * ps, py + 66 * ps, 'middle');
+
+  // Buffs (top right, left of the minimap) with their timers.
+  const buffs = ['spell_holy_magicalsentry', 'spell_frost_frostarmor02', 'spell_holy_wordfortitude', 'spell_nature_regeneration',
+    'spell_holy_greaterblessingofkings', 'inv_potion_97', 'spell_shadow_antishadow', 'spell_frost_wizardmark', 'inv_misc_food_60', 'spell_arcane_arcaneresilience'];
+  const times = ['11 m', '11 m', '13 m', '10 m', '18 m', '55 m', '32 m', '9 m', '14 m', '11 m'];
+  buffs.forEach((n, i) => {
+    const row = i < 8 ? 0 : 1, col = row ? 7 - (i - 8) : 7 - i;
+    const x = 1640 - (7 - col) * 48 - 60, y = 18 + row * 74;
+    icon(n, x, y, 40);
+    Text(svg, { text: times[i], font: 'GameFontNormalSmall' }, x + 20, y + 52, 'middle');
+  });
+
+  // Minimap: the border texture (zone bar on top, gold ring) sized so the ring sits where the map is.
+  const k = 94 / 73, mx = 1802, my = 126;
+  svg.append(S('circle', { cx: mx, cy: my, r: 84, fill: 'url(#mm)' }));
+  svg.append(S('polygon', { points: '1760,96 1812,74 1858,110 1840,166 1776,170', fill: '#8a7a50', opacity: .45 }));
+  if (A.mmBorder) put(ArtImg(A.mmBorder, { x: mx - 168.5 * k, y: my - 106 * k, width: 256 * k, height: 256 * k }));
+  Text(svg, { text: 'Undercity', font: 'GameFontNormal' }, mx, my - 106 * k + 13.5 * k, 'middle');
+  if (A.mmArrow) put(ArtImg(A.mmArrow, { x: mx - 16, y: my - 16, width: 32, height: 32 }));
+  if (A.zoomIn) put(ArtImg(A.zoomIn, { x: 1859, y: 145, width: 32, height: 32 }));
+  if (A.zoomOut) put(ArtImg(A.zoomOut, { x: 1841, y: 181, width: 32, height: 32 }));
+
+  // Chat (bottom left): bare text with the game's chat buttons beside it.
+  const chat = (scene.chat || []).slice(-10);
+  const lines = chat.length ? chat : ['|cffffd100[General]|r Nothing said in this step.'];
+  const top = 948 - lines.length * 20;
+  lines.forEach((line, i) => Text(svg, { rich: String(line).length > 84 ? String(line).slice(0, 82) + '...' : String(line), font: 'ChatFontNormal', tcolor: [1, 1, 1] }, 146, top + i * 20, 'start'));
+  [[A.chat, 780], [A.chatUp, 822], [A.chatDown, 862], [A.chatEnd, 902]].forEach(([key, y]) => key && put(ArtImg(key, { x: 102, y, width: 34, height: 34 })));
+
+  // XP bar along the top of the main bar.
+  const xpY = bot - 43 * s - 13 * s, xpH = 13 * s;
+  svg.append(S('rect', { x: X0, y: xpY, width: 1024 * s, height: xpH, fill: '#000', opacity: .75 }));
+  if (A.status) tinted(A.status, { x: X0 + 2, y: xpY + 3, width: (1024 * s - 4) * .64, height: xpH - 6 }, [0.58, 0, 0.55]);
+  // The main bar: the four stone strips of UI-MainMenuBar-Dwarf.
+  const strips = [[0.83203125, 1], [0.58203125, 0.75], [0.33203125, 0.5], [0.08203125, 0.25]];
+  strips.forEach(([t, b], i) => put(ArtImg(A.bar, { x: X0 + i * 256 * s, y: bot - 43 * s, width: 256 * s, height: 43 * s }, [0, 1, t, b])));
+  // Action buttons: 36 px, 6 apart, 8 in from the left, 4 up from the bottom.
+  const bs = 36 * s;
+  BAR1.forEach((n, i) => {
+    const x = X0 + (8 + 42 * i) * s, y = bot - 4 * s - bs;
+    icon(n, x, y, bs); slot(x, y, bs);
+    Text(svg, { text: String(i < 9 ? i + 1 : ['0', '-', '='][i - 9]), font: 'NumberFontNormalSmall' }, x + bs - 3, y + 9, 'end');
+  });
+  // Second bar above the right half.
+  BAR2.forEach((n, i) => {
+    const x = X0 + (512 + 42 * i) * s, y = xpY - 4 - bs;
+    if (A.emptySlot) put(ArtImg(A.emptySlot, { x: x - bs * 15 / 36, y: y - bs * 15 / 36, width: bs * 66 / 36, height: bs * 66 / 36 }));
+    icon(n, x, y, bs); slot(x, y, bs);
+  });
+  // Page arrows and number.
+  if (A.pageUp) put(ArtImg(A.pageUp, { x: X0 + 507 * s, y: bot - 46 * s, width: 32 * s * .85, height: 32 * s * .85 }));
+  if (A.pageDown) put(ArtImg(A.pageDown, { x: X0 + 507 * s, y: bot - 27 * s, width: 32 * s * .85, height: 32 * s * .85 }));
+  Text(svg, { text: '1', font: 'GameFontNormalSmall' }, X0 + 538 * s, bot - 21 * s, 'middle');
+  // Micro menu: 28x58 buttons, 25 apart, starting 546 in.
+  ['microCharacter', 'microSpellbook', 'microTalents', 'microQuest', 'microSocials', 'microLFG', 'microMainMenu', 'microHelp'].forEach((key, i) => {
+    if (A[key]) put(ArtImg(A[key], { x: X0 + (546 + 25 * i) * s, y: bot - 2 * s - 58 * s, width: 28 * s, height: 58 * s }));
+  });
+  // Bags (right end): the backpack, four bags and the key ring.
+  const bag = 37 * s, rightX = X0 + 1024 * s - 6 * s;
+  const bx = i => rightX - bag - i * (bag + 5 * s), by = bot - 2 * s - bag;
+  if (A.backpack) put(ArtImg(A.backpack, { x: bx(0), y: by, width: bag, height: bag }));
+  for (let i = 1; i <= 4; i++) { icon('inv_misc_bag_08', bx(i), by, bag); slot(bx(i), by, bag); }
+  if (A.keyring) put(ArtImg(A.keyring, { x: bx(4) - 5 * s - 18 * s, y: bot - 2 * s - 39 * s, width: 18 * s, height: 39 * s }, [0, 0.5625, 0, 0.609375]));
+}
 function Screen(svg, scene) {
+  if (ART && ART.screen && ART.screen.bar) {
+    if (!Background(svg)) PlainGround(svg);
+    return ScreenReal(svg, scene);
+  }
+  PlainGround(svg);
+  ScreenPlain(svg, scene);
+}
+function PlainGround(svg) {
+  const g = S('g');
+  g.innerHTML = `
+  <defs>
+    <linearGradient id="world" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2a16"/><stop offset=".45" stop-color="#2c3a1c"/><stop offset="1" stop-color="#161e0e"/></linearGradient>
+  </defs>
+  <rect x="0" y="0" width="1920" height="1080" fill="url(#world)"/>
+  <polygon points="0,0 1920,0 1920,300 1500,340 1100,280 700,360 300,300 0,340" fill="#3a4a28" opacity=".55"/>
+  <polygon points="0,180 520,140 900,220 640,320 120,360 0,340" fill="#5a5a3a" opacity=".35"/>
+  <polygon points="1300,120 1900,90 1920,380 1500,420 1260,320" fill="#4a4a32" opacity=".35"/>
+  <polygon points="0,520 1920,480 1920,1080 0,1080" fill="#263018" opacity=".8"/>
+  <g opacity=".35" fill="#3a442a">${Array.from({ length: 60 }, (_, i) => {
+    const x = (i * 197) % 1920, y = 560 + ((i * 113) % 420);
+    return `<ellipse cx="${x}" cy="${y}" rx="${46 + (i % 5) * 8}" ry="${18 + (i % 3) * 5}"/>`; }).join('')}</g>
+  <defs><radialGradient id="mm" cx=".5" cy=".5" r=".55"><stop offset="0" stop-color="#5a6a3a"/><stop offset="1" stop-color="#26301a"/></radialGradient></defs>`;
+  svg.append(g);
+}
+function ScreenPlain(svg, scene) {
   // Laid out like the classic game screen (our own drawing): player frame top left, buffs and the
   // minimap top right, chat as bare text bottom left, the long main bar, the XP bar and a second
   // bar above its right half. No group bars, side bars or bookends.
@@ -814,6 +946,18 @@ function LiveStart() {
     LiveStatus('Addon Mockery Forever didn\'t come back. Start it again from Addon Mockery Forever.exe.');
   };
   ctl.append($('h4', {}, 'Run a command'), cmd, esc, reloadBtn, restartBtn);
+  // The fake screen's background: Forever's loading screens or your own screenshots (cropped to
+  // their middle, away from your UI). A screenshot taken with the UI hidden (Alt+Z) looks best.
+  if (ART && (ART.bgs || []).length) {
+    const pick = $('select', { class: 'bgpick', title: 'The picture behind the fake screen. Screenshots are cropped to their middle; for a clean one, hide the UI in game (Alt+Z) and take a screenshot.' });
+    for (const b of [...ART.bgs, { id: 'plain', label: 'Plain (drawn ground)' }]) {
+      const o = $('option', { value: b.id }, b.label);
+      if (b.id === ART.bgId) o.selected = true;
+      pick.append(o);
+    }
+    pick.onchange = () => fetch('/bg', { method: 'POST', body: JSON.stringify({ id: pick.value }) }).then(() => location.reload());
+    ctl.append($('h4', {}, 'Background'), pick);
+  }
   if ((DATA.events || []).length) {
     ctl.append($('h4', {}, 'Make something happen'));
     for (const [label, name] of DATA.events) { const b = $('button', {}, label); b.onclick = () => LivePost('/event', { name }); ctl.append(b); }

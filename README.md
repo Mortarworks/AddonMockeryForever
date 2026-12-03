@@ -109,6 +109,13 @@ Blizzard's art is in it.
   colors, `SetBackdrop` edges and backgrounds, icons, and the standard templates (panel buttons,
   close buttons, check boxes, input boxes). Text uses the game's Friz Quadrata, and Arial Narrow for
   number and chat fonts.
+- **The screen around your addon** (classic layout): the player frame, minimap border and zoom
+  buttons, the main bar's stone strips, action button slots, the micro menu, bags, key ring and chat
+  buttons all use the game's own textures, at the classic UI's own positions.
+- **The background** (live sidebar, "Background"): one of Forever's own loading screens, or any of
+  your screenshots from this install (Forever's, and Classic's too), cropped to their middle so
+  your own bars, chat and minimap stay out of it. For a clean one, hide the UI in game (Alt+Z) and
+  take a screenshot: it shows up in the list. The pick is kept in `settings.json` (yours, not in git).
 - **Your addon's own art** (`Interface\AddOns\<YourAddon>\...`, `.tga`, `.blp` or `.png`) is read
   from the addon's folder, fresh every time, so a new picture shows after a save.
 - **How:** the app reads the game's storage in the install's `Data` folder (`src\casc.js`), turns
