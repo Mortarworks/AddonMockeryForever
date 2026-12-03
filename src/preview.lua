@@ -40,6 +40,20 @@ local function ClickTarget(o)
   end
 end
 
+-- True when o's width is set (SetWidth, or anchors on both its left and its right side) rather than
+-- taken from its text: the game wraps text only then.
+local function HasWidth(o)
+  if rawget(o, "_w") then return true end
+  local seen
+  for _, p in ipairs(rawget(o, "_points") or {}) do
+    local pt = p.point or ""
+    local h = pt:find("LEFT") and 0 or pt:find("RIGHT") and 1 or 0.5
+    if seen and seen ~= h then return true end
+    seen = h
+  end
+  return false
+end
+
 local function Collect(roots)
   local items, seen = {}, {}
   -- clip = the nearest scroll frame's rect: rows scrolled out of it aren't drawn.
@@ -62,6 +76,7 @@ local function Collect(roots)
           tile = o._backdrop.tile, tileSize = o._backdrop.tileSize, insets = o._backdrop.insets } or nil,
         tc = rawget(o, "_tc"), role = rawget(o, "_role"), wrap = rawget(o, "_wrap"),
         fontfile = rawget(o, "_fontfile"), fsize = rawget(o, "_fsize"),
+        screenpart = rawget(o, "_screenpart") or nil, justifyV = rawget(o, "_justifyV"), sized = o._kind == "FontString" and HasWidth(o) or nil, nowrap = rawget(o, "_nowrap"), maxlines = rawget(o, "_maxlines"),
         bdbg = rawget(o, "_bdbg"), bdedge = rawget(o, "_bdedge"), barcolor = rawget(o, "_barcolor"),
         value = rawget(o, "_value"), max = rawget(o, "_max"), desat = rawget(o, "_desat") or false, alpha = rawget(o, "_alpha"),
         template = rawget(o, "_template"), input = rawget(o, "_input") or false, vcolor = rawget(o, "_vcolor"),
@@ -180,6 +195,24 @@ function LiveEscape()
     local f = rawget(_G, UISpecialFrames[i])
     if f and f:IsShown() then f:Hide(); Settle(); return end
   end
+end
+
+-- Shift+drag on the page: moves the window under the mouse (its top-level frame) by dx, dy
+-- (screen pixels, y down), like dragging it in game. The window's OnDragStart / OnDragStop run
+-- around the move so an addon that saves its spot still does.
+function LiveMove(id, dx, dy)
+  local o = LIVE_BY_ID[tonumber(id)]
+  if not o then return end
+  while rawget(o, "_parent") and rawget(o, "_parent") ~= UIParent do o = rawget(o, "_parent") end
+  if rawget(o, "_screenpart") or rawget(o, "_game") then return end
+  local l, _, t = Rect(o)
+  if not l then return end
+  local scripts = rawget(o, "_scripts") or {}
+  if scripts.OnDragStart then Try("OnDragStart", scripts.OnDragStart, o, "LeftButton") end
+  o:ClearAllPoints()
+  o:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l + (tonumber(dx) or 0), t - (tonumber(dy) or 0))
+  if scripts.OnDragStop then Try("OnDragStop", scripts.OnDragStop, o) end
+  Settle()
 end
 
 function LiveEvent(name, ...)

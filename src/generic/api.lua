@@ -198,7 +198,10 @@ AuctionHouseFrame.SearchBar = CreateFrame("Frame", nil, AuctionHouseFrame)
 AuctionHouseFrame.SearchBar.SearchBox = CreateFrame("EditBox", nil, AuctionHouseFrame.SearchBar)
 AuctionHouseFrame.SearchBar.StartSearch = function() CHAT[#CHAT + 1] = "[Auction House] searching: " .. tostring(AuctionHouseFrame.SearchBar.SearchBox:GetText()) end
 Minimap = CreateFrame("Frame", "Minimap", UIParent)
-Minimap:SetSize(140, 140); Minimap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -20, -20)
+-- Lined up with the minimap the page draws (round map, 168 across, centered at 1802, 126), so
+-- buttons addons put around its edge sit on the ring. The page draws the map itself, not this frame.
+Minimap:SetSize(168, 168); Minimap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -34, -42)
+Minimap._screenpart = true
 GameFontNormal, GameFontHighlight, GameFontHighlightSmall, GameFontNormalSmall, GameFontDisable = {}, {}, {}, {}, {}
 
 -- Events: every frame that registered one hears it. The game's own windows open and close with

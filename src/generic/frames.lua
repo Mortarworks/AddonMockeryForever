@@ -145,9 +145,80 @@ function Obj:HasFocus() return false end
 function Obj:IsMouseOver() return false end
 function Obj:GetFrameLevel() return self._level or 1 end
 function Obj:SetFrameLevel(l) self._level = l end
-function Obj:GetFont() return "Fonts\\FRIZQT__.TTF", 10 end
-function Obj:GetStringWidth() return #((self._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "WW")) * 6 end
-function Obj:GetStringHeight() return 12 end
+-- Text metrics. With the game's fonts (MOCK_FONT_WIDTHS, real letter widths read from your install)
+-- the size and wrapping match what the page draws; without them, 6 px per letter at 12 px.
+function FontSizeOf(o)
+  local s = rawget(o, "_fsize")
+  if s then return s end
+  local n = tostring(rawget(o, "_font") or "GameFontNormal")
+  if n:find("Huge") then return 20 elseif n:find("Large") then return 16 elseif n:find("Small") or n:find("Tiny") then return 10 end
+  return 12
+end
+local function FontWidthsOf(o)
+  local w = MOCK_FONT_WIDTHS
+  if not w then return nil end
+  local n = tostring(rawget(o, "_fontfile") or rawget(o, "_font") or "")
+  if (n:find("ARIALN") or n:find("Number") or n:find("Chat")) and w.arialn then return w.arialn end
+  return w.friz
+end
+local function PlainText(t)
+  return (t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "\226\151\134 "):gsub("|H.-|h", ""):gsub("|h", ""):gsub("|n", "\n")
+end
+local function Width(s, size, widths)
+  if not widths then return #s * 6 * size / 12 end
+  local w = 0
+  for i = 1, #s do w = w + (widths[s:byte(i)] or 0.55) end
+  return w * size
+end
+-- The lines o's text breaks into at width (nil = no wrapping), the way the page wraps them.
+function TextLines(o, width)
+  local size, widths = FontSizeOf(o), FontWidthsOf(o)
+  local maxW = (width and width > size) and width + 1 or math.huge
+  local lines = {}
+  for para in (PlainText(rawget(o, "_text")) .. "\n"):gmatch("(.-)\n") do
+    local line, lineW = "", 0
+    for word, space in para:gmatch("(%S*)(%s*)") do
+      if word ~= "" then
+        local w = Width(word, size, widths)
+        if lineW + w > maxW and lineW > 0 then lines[#lines + 1] = line; line, lineW = "", 0 end
+        line, lineW = line .. word, lineW + w
+      end
+      if space ~= "" then line, lineW = line .. space, lineW + Width(space, size, widths) end
+    end
+    lines[#lines + 1] = line
+  end
+  local max = rawget(o, "_maxlines")
+  if max and max > 0 and #lines > max then for i = #lines, max + 1, -1 do lines[i] = nil end end
+  return lines, size, widths
+end
+-- Does o have its own width (SetWidth, or anchors on its left and its right)? Only then text wraps.
+function HasOwnWidth(o)
+  if rawget(o, "_w") then return true end
+  local seen
+  for _, p in ipairs(o._points) do
+    local pt = p.point or ""
+    local h = pt:find("LEFT") and 0 or pt:find("RIGHT") and 1 or 0.5
+    if seen and seen ~= h then return true end
+    seen = h
+  end
+  return false
+end
+function Obj:GetFont() return rawget(self, "_fontfile") or "Fonts\\FRIZQT__.TTF", FontSizeOf(self), rawget(self, "_fflags") or "" end
+function Obj:GetStringWidth()
+  local lines, size, widths = TextLines(self, nil)
+  local w = 0
+  for _, l in ipairs(lines) do w = math.max(w, Width(l, size, widths)) end
+  return w
+end
+function Obj:GetUnboundedStringWidth() return self:GetStringWidth() end
+function Obj:GetStringHeight()
+  local width = HasOwnWidth(self) and self:GetWidth() or nil
+  local lines, size = TextLines(self, width)
+  if (rawget(self, "_text") or "") == "" then return 0 end
+  return #lines * (size + 2) - 2
+end
+function Obj:GetNumLines() return #(TextLines(self, HasOwnWidth(self) and self:GetWidth() or nil)) end
+function Obj:IsTruncated() return false end
 function Obj:SetTexture(t, wrapH, wrapV) self._tex = t; self._atlas = nil; self._wrap = (wrapH == "REPEAT" or wrapV == "REPEAT") or nil end
 function Obj:GetTexture() return self._tex end
 function Obj:SetColorTexture(r, g, b, a) self._color = { r, g, b, a or 1 }; self._tex = nil end
@@ -170,7 +241,19 @@ function Obj:CreateMaskTexture() return new("MaskTexture", self) end
 function Obj:CreateFontString(_, layer, font) local t = new("FontString", self); t._font = font; return t end
 -- Looks, recorded for the preview
 function Obj:SetTextColor(r, g, b) self._tcolor = { r, g, b } end
+-- Moving windows (Shift+drag on the live page moves them; see LiveMove in preview.lua).
+function Obj:SetMovable(v) self._movable = v and true or nil end
+function Obj:IsMovable() return self._movable or false end
+function Obj:StartMoving() end
+function Obj:StopMovingOrSizing() end
+function Obj:RegisterForDrag(...) self._drag = { ... } end
+function Obj:SetClampedToScreen(v) self._clamped = v end
 function Obj:SetJustifyH(j) self._justify = j end
+function Obj:GetJustifyH() return self._justify or "CENTER" end
+function Obj:SetJustifyV(j) self._justifyV = j end
+function Obj:GetJustifyV() return self._justifyV or "MIDDLE" end
+function Obj:SetWordWrap(v) self._nowrap = not v or nil end
+function Obj:SetMaxLines(n) self._maxlines = n end
 function Obj:SetBackdropColor(r, g, b, a) self._bdbg = { r, g, b, a or 1 } end
 function Obj:SetBackdropBorderColor(r, g, b, a) self._bdedge = { r, g, b, a or 1 } end
 function Obj:SetStatusBarColor(r, g, b) self._barcolor = { r, g, b } end
@@ -229,16 +312,30 @@ function Rect(o, depth)
   local function Solve(list, size)
     local a, b = list[1], nil
     for i = 2, #list do if list[i][1] ~= a[1] then b = list[i] end end
-    if b then local s = (b[2] - a[2]) / (b[1] - a[1]); return a[2] - a[1] * s, a[2] - a[1] * s + s end
-    if not size then
-      -- text with no size: guess from its text
-      if o._kind == "FontString" and o._text then size = (list == xs) and o:GetStringWidth() or 12 else return nil end
+    -- An edge anchor plus a middle one (TOPLEFT + RIGHT) with a size of its own (set, or text's
+    -- own height): the size wins and the middle anchor is ignored on this side. Without a size,
+    -- the two anchors set it.
+    if b and size ~= nil and (a[1] == 0.5 or b[1] == 0.5) then
+      if a[1] == 0.5 then a = b end
+      b = nil
     end
+    if b then local s = (b[2] - a[2]) / (b[1] - a[1]); return a[2] - a[1] * s, a[2] - a[1] * s + s end
+    if type(size) == "function" then size = size() end
+    if not size then return nil end
     local lo = a[2] - a[1] * size
     return lo, lo + size
   end
-  local l, r = Solve(xs, o._w)
-  local b, t = Solve(ys, o._h)
+  -- Text with no size of its own: as wide as its text, as tall as its lines at that width.
+  local isText = o._kind == "FontString" and o._text
+  local l, r = Solve(xs, o._w or (isText and function() return o:GetStringWidth() end or nil))
+  local h = o._h
+  if not h and isText and l then
+    h = function()
+      local lines, size = TextLines(o, HasOwnWidth(o) and (r - l) or nil)
+      return #lines * (size + 2) - 2
+    end
+  end
+  local b, t = Solve(ys, h)
   if not (l and b) then return nil end
   return l, r, t, b
 end

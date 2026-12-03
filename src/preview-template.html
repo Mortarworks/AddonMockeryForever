@@ -117,28 +117,39 @@ function Font(f) {
   if (f.pdisabled) color = '#808080';
   return { size, color };
 }
-// WoW text: |cffRRGGBB colors, |T icons|t, wrapped to a width, with the game's black outline.
-function Text(svg, f, x, y, anchor, width) {
+// Text widths measured with the real font (the game's Friz Quadrata when it loaded), so lines wrap
+// where the game would wrap them.
+const MEASURE = document.createElement('canvas').getContext('2d');
+const TextWidth = (s, size, family) => { MEASURE.font = `${size}px ${family}`; return MEASURE.measureText(s).width; };
+// WoW text: |cffRRGGBB colors, |T icons|t, wrapped to a width, with the game's black shadow.
+// valign: 'MIDDLE' (y = middle, the game's default), 'TOP' (y = top edge) or 'BOTTOM' (y = bottom edge).
+function Text(svg, f, x, y, anchor, width, valign) {
   const { size, color } = Font(f);
-  const raw = String(f.rich || f.text || '').replace(/\|T[^|]*\|t/g, '◆ ').replace(/\|H[^|]*\|h/g, '').replace(/\|h/g, '');
+  const family = FontFamily(f);
+  const raw = String(f.rich || f.text || '').replace(/\|T[^|]*\|t/g, '◆ ').replace(/\|H[^|]*\|h/g, '').replace(/\|h/g, '').replace(/\|n/g, '\n');
   const parts = []; let cur = color;
   for (const bit of raw.split(/(\|c[0-9a-fA-F]{8}|\|r)/)) {
     if (/^\|c/.test(bit)) cur = '#' + bit.slice(4); else if (bit === '|r') cur = color; else if (bit) parts.push([bit, cur]);
   }
-  const charW = size * 0.5, maxChars = width ? Math.max(8, Math.floor(width / charW)) : 1e9;
-  const lines = [[]]; let len = 0;
+  const maxW = width && width > size ? width + 1 : Infinity;
+  let lines = [[]]; let lineW = 0;
   for (const [t, c] of parts) for (const word of t.split(/(\s+)/)) {
-    if (word.includes('\n')) { for (let n = (word.match(/\n/g) || []).length; n > 0; n--) lines.push([]); len = 0; continue; }
-    if (len + word.length > maxChars && len > 0) { lines.push([]); len = 0; if (/^\s+$/.test(word)) continue; }
-    lines[lines.length - 1].push([word, c]); len += word.length;
+    if (!word) continue;
+    if (word.includes('\n')) { for (let n = (word.match(/\n/g) || []).length; n > 0; n--) lines.push([]); lineW = 0; continue; }
+    const w = TextWidth(word, size, family);
+    if (lineW + w > maxW && lineW > 0) { lines.push([]); lineW = 0; if (/^\s+$/.test(word)) continue; }
+    lines[lines.length - 1].push([word, c]); lineW += w;
   }
+  if (f.maxlines && lines.length > f.maxlines) lines = lines.slice(0, f.maxlines);
   // One <text> per line at its own height (dy on tspans could collapse every line onto one row).
-  const el = S('g');
-  const top = y - (lines.length - 1) * (size + 3) / 2 + size * 0.35;
+  const el = S('g'), lh = size + 2, n = lines.length;
+  const top = valign === 'TOP' ? y + size * 0.82
+    : valign === 'BOTTOM' ? y - (n - 1) * lh - size * 0.2
+    : y - (n - 1) * lh / 2 + size * 0.32;
   lines.forEach((ln, i) => {
     if (!ln.length) return;
-    const row = S('text', { x, y: top + i * (size + 3), 'font-size': size, 'text-anchor': anchor,
-      'font-family': FontFamily(f), style: 'paint-order:stroke;stroke:#000;stroke-width:2.5px;stroke-linejoin:round' });
+    const row = S('text', { x, y: top + i * lh, 'font-size': size, 'text-anchor': anchor,
+      'font-family': family, style: 'paint-order:stroke;stroke:#000;stroke-width:1.6px;stroke-linejoin:round;filter:drop-shadow(1px 1px 0 #000)' });
     ln.forEach(([w, c]) => { const ts = S('tspan', { fill: c }); ts.textContent = w; row.append(ts); });
     el.append(row);
   });
@@ -618,13 +629,36 @@ async function Shot() {
 function Zoomable(svg) {
   const toSvg = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const m = svg.getScreenCTM(); return m ? p.matrixTransform(m.inverse()) : { x: 960, y: 540 }; };
   svg.addEventListener('wheel', e => { e.preventDefault(); const p = toSvg(e); ZoomBy(e.deltaY > 0 ? 1.15 : 1 / 1.15, p.x, p.y); }, { passive: false });
-  svg.addEventListener('mousedown', e => { if (e.button !== 0) return; PAN = { svg, v: { ...(VIEW || FULL) }, cx: e.clientX, cy: e.clientY, moved: false }; });
+  svg.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    // Live: Shift+drag moves the window under the mouse (a gold outline follows; it moves on release).
+    if (DATA.live && e.shiftKey && STAGE_FRAMES) {
+      const p = toSvg(e);
+      const hit = [...STAGE_FRAMES].reverse().find(f => !f.game && !f.screenpart && f.l <= p.x && p.x <= f.r && 1080 - f.t <= p.y && p.y <= 1080 - f.b);
+      const win = hit && STAGE_FRAMES.find(f => f.depth === 0 && f.root === hit.root);
+      if (win) {
+        e.preventDefault(); e.stopPropagation();
+        const box = S('rect', { x: win.l, y: 1080 - win.t, width: win.r - win.l, height: win.t - win.b, fill: 'rgba(255,209,0,.08)', stroke: '#ffd100', 'stroke-width': 2, 'stroke-dasharray': '8 5', 'pointer-events': 'none' });
+        svg.append(box);
+        MOVE = { svg, id: hit.id, p, box, x: win.l, y: 1080 - win.t, toSvg };
+        return;
+      }
+    }
+    PAN = { svg, v: { ...(VIEW || FULL) }, cx: e.clientX, cy: e.clientY, moved: false };
+  });
   // a drag that ends on a button isn't a click on it
   svg.addEventListener('click', e => { if (PAN_MOVED) { e.stopPropagation(); e.preventDefault(); PAN_MOVED = false; } }, true);
 }
 // One set of window listeners for panning, whichever picture is on screen.
-let PAN = null, PAN_MOVED = false;
+let PAN = null, PAN_MOVED = false, MOVE = null, STAGE_FRAMES = null;
 window.addEventListener('mousemove', e => {
+  if (MOVE) {
+    const q = MOVE.toSvg(e);
+    MOVE.dx = q.x - MOVE.p.x; MOVE.dy = q.y - MOVE.p.y;
+    MOVE.box.setAttribute('x', MOVE.x + MOVE.dx); MOVE.box.setAttribute('y', MOVE.y + MOVE.dy);
+    DRAGGING = true;
+    return;
+  }
   if (!PAN) return;
   if (!PAN.moved && Math.hypot(e.clientX - PAN.cx, e.clientY - PAN.cy) < 5) return;
   PAN.moved = true; DRAGGING = true; PAN.svg.style.cursor = 'grabbing';
@@ -634,6 +668,13 @@ window.addEventListener('mousemove', e => {
   PAN.svg.setAttribute('viewBox', ViewBox());
 });
 window.addEventListener('mouseup', () => {
+  if (MOVE) {
+    const m = MOVE; MOVE = null;
+    PAN_MOVED = true; setTimeout(() => { DRAGGING = false; PAN_MOVED = false; }, 50);
+    if (Math.hypot(m.dx || 0, m.dy || 0) >= 2) LivePost('/move', { id: m.id, dx: m.dx, dy: m.dy });
+    else m.box.remove();
+    return;
+  }
   if (!PAN) return;
   PAN_MOVED = PAN.moved; PAN.svg.style.cursor = ''; PAN = null;
   setTimeout(() => { DRAGGING = false; PAN_MOVED = false; }, 50);
@@ -650,6 +691,7 @@ function Stage(scene) {
   Zoomable(svg);
   const defs = S('defs'); defs.innerHTML = DEFS; svg.append(defs);
   ART_DEFS = defs;
+  STAGE_FRAMES = fr;
   const TPL = (ART && ART.tpl) || {};
   if (WHOLE) Screen(svg, scene);
   const Y = f => 1080 - f.t, H = f => f.t - f.b, W = f => f.r - f.l;
@@ -657,6 +699,11 @@ function Stage(scene) {
   const hitboxes = [];
   const portraits = [];
   for (const f of fr) {
+    // A window's portrait goes on top of that window's own parts, but under the windows after it.
+    if (portraits.length && f.root !== portraits[portraits.length - 1][0].root) {
+      for (const [pf, pb] of portraits) Portrait(svg, pf, pb);
+      portraits.length = 0;
+    }
     const b = { x: f.l, y: Y(f), width: Math.max(W(f), 0.5), height: Math.max(H(f), 0.5) };
     const op = f.alpha ?? 1;
     // Live: anything clickable (button, tab, row, checkbox, text box) takes clicks on its whole
@@ -669,6 +716,7 @@ function Stage(scene) {
       svg.append(box);
       hitboxes.push(box);
     }
+    if (f.screenpart) continue; // part of the drawn game screen (the minimap): its children still draw
     if (f.game) { if (f.depth === 0) { svg.append(add(S('rect', { ...b, fill: 'rgba(255,255,255,0.03)', stroke: '#7a8290', 'stroke-dasharray': '6 4', rx: 6 }), f)); Text(svg, { text: f.name, font: 'GameFontDisableSmall' }, f.l + 10, Y(f) + 14, 'start'); } continue; }
     if (/Model/.test(f.kind || '')) { Model(svg, b); continue; }
     // A window with its own backdrop gets that backdrop (the game's art when we have it).
@@ -772,7 +820,11 @@ function Stage(scene) {
       const j = f.justify || (f.wide ? 'LEFT' : null);
       const anchor = j === 'LEFT' ? 'start' : j === 'RIGHT' ? 'end' : 'middle';
       const x = anchor === 'start' ? f.l : anchor === 'end' ? f.r : f.l + W(f) / 2;
-      add(Text(svg, f, x, Y(f) + H(f) / 2, anchor, f.wide), f);
+      // Like the game: text wraps to its region's width when that width is set (SetWidth or a
+      // left and a right anchor), and sits at the top, middle or bottom of its region (SetJustifyV).
+      const v = f.justifyV === 'TOP' || f.justifyV === 'BOTTOM' ? f.justifyV : 'MIDDLE';
+      const y = v === 'TOP' ? Y(f) : v === 'BOTTOM' ? Y(f) + H(f) : Y(f) + H(f) / 2;
+      add(Text(svg, f, x, y, anchor, f.sized && !f.nowrap ? W(f) : null, v), f);
     }
   }
   for (const [f, b] of portraits) Portrait(svg, f, b);
@@ -897,6 +949,12 @@ function LogFrom(state) {
   }
 }
 function LiveStatus(text) { const s = document.getElementById('livestatus'); if (s) s.textContent = text; }
+// The game's fonts load a moment after the page: measure again with them once they're in.
+if (ART && ART.fonts && document.fonts) {
+  Promise.all(Object.keys(ART.fonts).map(n => document.fonts.load(`12px "WoW ${n}"`).catch(() => null))).then(() => {
+    if (DATA.live) LIVE_LAST = null; else if (typeof CURRENT === 'number' && DATA.scenes && DATA.scenes.length) Show(CURRENT);
+  });
+}
 function LiveDraw(state, force) {
   // Addon Mockery Forever's page changed on disk: reload to get it (the zoom comes back after).
   if (state.pageStamp && DATA.pageStamp && state.pageStamp !== DATA.pageStamp && !LIVE_TYPING) {

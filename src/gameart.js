@@ -169,6 +169,50 @@ class GameArt {
     } catch (e) { return null; }
   }
   fonts() { return this.open() ? Object.keys(FONTS).filter(n => this.font(n)) : []; }
+  // Each character's width in the font (in ems, for characters 32-255), read from the TTF's cmap
+  // and hmtx tables, so the fake game measures and wraps text like the page draws it.
+  fontWidths(name) {
+    const buf = this.font(name);
+    if (!buf) return null;
+    try {
+      const n = buf.readUInt16BE(4), tables = {};
+      for (let i = 0; i < n; i++) { const o = 12 + i * 16; tables[buf.toString('latin1', o, o + 4)] = buf.readUInt32BE(o + 8); }
+      const upem = buf.readUInt16BE(tables.head + 18), hmetrics = buf.readUInt16BE(tables.hhea + 34), hmtx = tables.hmtx;
+      const cmap = tables.cmap, subs = buf.readUInt16BE(cmap + 2);
+      let f4 = null;
+      for (let i = 0; i < subs; i++) {
+        const o = cmap + 4 + i * 8, plat = buf.readUInt16BE(o), enc = buf.readUInt16BE(o + 2), off = cmap + buf.readUInt32BE(o + 4);
+        if (plat === 3 && (enc === 1 || enc === 0) && buf.readUInt16BE(off) === 4) { f4 = off; break; }
+      }
+      if (!f4) return null;
+      const seg = buf.readUInt16BE(f4 + 6) / 2, ends = f4 + 14, starts = ends + seg * 2 + 2, deltas = starts + seg * 2, ranges = deltas + seg * 2;
+      const glyph = c => {
+        for (let i = 0; i < seg; i++) {
+          if (buf.readUInt16BE(ends + i * 2) < c) continue;
+          const st = buf.readUInt16BE(starts + i * 2);
+          if (st > c) return 0;
+          const ro = buf.readUInt16BE(ranges + i * 2);
+          if (!ro) return (c + buf.readInt16BE(deltas + i * 2)) & 0xffff;
+          const g = buf.readUInt16BE(ranges + i * 2 + ro + (c - st) * 2);
+          return g ? (g + buf.readInt16BE(deltas + i * 2)) & 0xffff : 0;
+        }
+        return 0;
+      };
+      const adv = g => buf.readUInt16BE(hmtx + Math.min(g, hmetrics - 1) * 4) / upem;
+      const out = [];
+      for (let c = 32; c < 256; c++) out.push(Math.round(adv(glyph(c)) * 10000) / 10000);
+      return out;
+    } catch (e) { return null; }
+  }
+  // Lua for the fake game: MOCK_FONT_WIDTHS = { friz = {[32] = 0.25, ...}, arialn = {...} }.
+  fontWidthsLua() {
+    const parts = [];
+    for (const n of this.fonts()) {
+      const w = this.fontWidths(n);
+      if (w) parts.push(`${n} = { ${w.map((x, i) => `[${i + 32}]=${x}`).join(',')} }`);
+    }
+    return parts.length ? `MOCK_FONT_WIDTHS = { ${parts.join(', ')} }` : 'MOCK_FONT_WIDTHS = nil';
+  }
 
   // Adds real-art info to the frames of a screen: f.art = texture key, f.at = atlas, backdrop keys.
   annotate(frames) {

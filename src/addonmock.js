@@ -63,6 +63,7 @@ function listAddons() {
 // Load the fake game and the addon(s). Returns what the run and live modes need.
 // One addon: its test folder (from opts.test or addons.json), or the generic game. Several: the
 // generic game, each addon with its own namespace, loaded in the order given.
+let FONT_LUA = null;
 function boot(opts) {
   const { lua, lauxlib, lualib, to_luastring } = loadFengari();
   const dirs = (opts.addons || [opts.addon]).map(findAddon);
@@ -106,6 +107,14 @@ ADDON_META = { ${addons.map(a => `[${JSON.stringify(a.name)}] = { Version = ${JS
         apiBuild = getString('MOCK_API_BUILD') || null;
       } catch (e) { console.log('API docs not loaded: ' + e.message); }
     }
+  }
+  // The game fonts' real letter widths (from your install), so text measures and wraps like the
+  // page draws it. Read once per run.
+  if (opts.art !== false) {
+    if (FONT_LUA === null) {
+      try { FONT_LUA = new (require('./gameart.js').GameArt)(dirs).fontWidthsLua(); } catch (e) { FONT_LUA = 'MOCK_FONT_WIDTHS = nil'; }
+    }
+    exec(FONT_LUA, 'font-widths');
   }
   for (const m of config.mocks) exec(fs.readFileSync(path.join(testDir, m), 'utf8'), m);
   exec(fs.readFileSync(path.join(__dirname, 'preview.lua'), 'utf8'), 'preview.lua');
@@ -407,6 +416,7 @@ function live(opts) {
       else if (req.url === '/type') call('LiveType', [a.id, a.text || '', a.enter ? '1' : '']);
       else if (req.url === '/cmd') call('LiveCommand', [a.line || '']);
       else if (req.url === '/escape') call('LiveEscape', []);
+      else if (req.url === '/move') call('LiveMove', [a.id, Math.round(a.dx || 0), Math.round(a.dy || 0)]);
       else if (req.url === '/event') call('LiveEvent', [a.name || '']);
       else if (req.url === '/tick') call('LiveEvent', ['']);
       else if (req.url === '/reload') reload(a.why || 'by hand');

@@ -149,6 +149,11 @@ Blizzard's art is in it.
   - **Clicking:** click any button, tab, checkbox or row on the fake screen; right-click works too.
     Every clickable thing takes clicks on its whole box, and a soft gold glow shows what a click
     will hit. Click a text box to type in it.
+  - **Moving windows:** hold Shift and drag a window. A gold outline follows the mouse and the
+    window moves when you let go; its OnDragStart and OnDragStop run, so an addon that saves its
+    spot does.
+  - **Text** is measured with the game font's real letter widths (from your install), so
+    `GetStringWidth`, `GetStringHeight`, wrapping and `SetJustifyV` match what the page draws.
   - **It stays current:** the page polls about every 1.5 s, so timers run and changes show up by
     themselves.
   - **The port:** 8766, or the next free one if it's taken (`--strict-port` fails instead). The
