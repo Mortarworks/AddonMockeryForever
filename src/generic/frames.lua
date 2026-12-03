@@ -346,6 +346,12 @@ function Obj:GetBottom() local _, _, _, b = Rect(self) return b end
 function Obj:GetWidth() local l, r = Rect(self) return l and (r - l) or self._w or 0 end
 function Obj:GetHeight() local _, _, t, b = Rect(self) return t and (t - b) or self._h or 0 end
 function Obj:GetSize() return self:GetWidth(), self:GetHeight() end
+function Obj:GetCenter() local l, r, t, b = Rect(self); if l then return (l + r) / 2, (t + b) / 2 end end
+function Obj:GetRect() local l, r, t, b = Rect(self); if l then return l, b, r - l, t - b end end
+-- Scale: the fake screen is 1920x1080 at scale 1 (what you set is kept, sizes don't change).
+function Obj:SetScale(s) self._scale = s end
+function Obj:GetScale() return self._scale or 1 end
+function Obj:GetEffectiveScale() return 1 end
 
 -- Close buttons do what the game's do: a click hides the window they sit on (an addon can
 -- still SetScript or HookScript its own OnClick).
