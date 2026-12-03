@@ -193,9 +193,10 @@ function run(opts) {
   if (opts.art !== false) {
     const art = new (require('./gameart.js').GameArt)(g.dirs);
     for (const s of out.scenes) art.annotate(s.frames);
-    const tpl = art.templateArt(), screen = art.screenArt();
-    const inl = art.inline(out.scenes, [...Object.values(tpl), ...Object.values(screen)]);
-    if (Object.keys(inl.images).length || Object.keys(inl.fonts).length) out.art = { tpl, screen, bg: art.background(false), real: art.available(), ...inl };
+    const tpl = art.templateArt(), screen = art.screenArt(), frame = art.frameArt();
+    const frameKeys = Object.values(frame).map(v => typeof v === 'string' ? v : v.key);
+    const inl = art.inline(out.scenes, [...Object.values(tpl), ...Object.values(screen), ...frameKeys]);
+    if (Object.keys(inl.images).length || Object.keys(inl.fonts).length) out.art = { tpl, screen, frame, bg: art.background(false), real: art.available(), ...inl };
     console.log(art.describe());
   }
 
@@ -322,7 +323,7 @@ function live(opts) {
     if (g.testDir !== GENERIC) watchSelf(g.testDir, 'test');
   }
   const data = { live: true, title: g.title, version: g.version, logo: g.logo, events: g.config.liveEvents || [], pageStamp,
-    art: { tpl: art.templateArt(), screen: art.screenArt(), real: art.available(), fonts: Object.fromEntries(art.fonts().map(n => [n, `/font/${n}.ttf`])) } };
+    art: { tpl: art.templateArt(), screen: art.screenArt(), frame: art.frameArt(), real: art.available(), fonts: Object.fromEntries(art.fonts().map(n => [n, `/font/${n}.ttf`])) } };
   // The background is read per page load, so picking another one shows on the next reload.
   const pageData = () => ({ ...data, pageStamp, art: { ...data.art, bg: art.background(true), bgs: art.backgrounds(), bgId: art.backgroundChoice() } });
   const server = http.createServer((req, res) => {

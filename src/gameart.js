@@ -154,7 +154,14 @@ class GameArt {
     } catch (e) { this.error = 'atlases: ' + e.message; }
     return this.atlases;
   }
-  atlas(name) { return name ? this.atlasTable()[String(name).toLowerCase()] || null : null; }
+  // By name, like the game: a name stored only as its hi-res "-2x" version gives that, at half size.
+  atlas(name) {
+    if (!name) return null;
+    const t = this.atlasTable(), n = String(name).toLowerCase();
+    if (t[n]) return t[n];
+    const hi = t[n + '-2x'];
+    return hi ? { ...hi, w: hi.w / 2, h: hi.h / 2 } : null;
+  }
 
   // Font bytes (TTF) by our short name.
   font(name) {
@@ -241,6 +248,23 @@ class GameArt {
       tooltipEdge: 'Interface\\Tooltips\\UI-Tooltip-Border', tooltipBg: 'Interface\\Tooltips\\UI-Tooltip-Background',
     };
     for (const [k, p] of Object.entries(want)) { const key = this.key(p); if (key) t[k] = key; }
+    return t;
+  }
+  // The window frames of the game's templates (PortraitFrameTemplate, ButtonFrameTemplate...):
+  // atlas pieces from Blizzard's NineSliceLayouts plus the rock background and title bar.
+  frameArt() {
+    const t = {};
+    if (!this.available()) return t;
+    const atlases = {
+      portraitCorner: 'UI-Frame-PortraitMetal-CornerTopLeft', topLeft: 'UI-Frame-Metal-CornerTopLeft',
+      topRight: 'UI-Frame-Metal-CornerTopRight', bottomLeft: 'UI-Frame-Metal-CornerBottomLeft',
+      bottomRight: 'UI-Frame-Metal-CornerBottomRight', top: '_UI-Frame-Metal-EdgeTop', bottom: '_UI-Frame-Metal-EdgeBottom',
+      left: '!UI-Frame-Metal-EdgeLeft', right: '!UI-Frame-Metal-EdgeRight', titleBg: '_UI-Frame-TitleTileBg',
+      close: 'RedButton-Exit',
+    };
+    for (const [k, n] of Object.entries(atlases)) { const a = this.atlas(n); if (a) t[k] = a; }
+    const rock = this.key('Interface\\FrameGeneral\\UI-Background-Rock');
+    if (rock) t.rock = rock;
     return t;
   }
   // The classic game screen's own pieces (bars, minimap, player frame, micro menu, chat buttons).

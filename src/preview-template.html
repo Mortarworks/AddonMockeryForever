@@ -255,6 +255,56 @@ function ArtThree(key, b, capW, tcs, tcY) {
   for (const [x, w, l, r] of xs) { const el = ArtImg(key, { x, y: b.y, width: w, height: b.height }, [l, r, tcY[0], tcY[1]]); if (el) g.append(el); }
   return g;
 }
+// An atlas piece repeated along a strip (the "_" edges tile across, the "!" ones down).
+function ArtTileAtlas(a, b, across) {
+  const href = ArtUrl(a.key);
+  if (!href || !ART_DEFS || b.width <= 0 || b.height <= 0) return null;
+  const id = 'tile' + (++ART_N), tw = across ? a.w : b.width, th = across ? b.height : a.h;
+  const [l, r, t, bt] = a.tc;
+  const p = S('pattern', { id, patternUnits: 'userSpaceOnUse', x: b.x, y: b.y, width: tw, height: th });
+  const inner = S('svg', { x: 0, y: 0, width: tw, height: th, viewBox: `${l} ${t} ${r - l} ${bt - t}`, preserveAspectRatio: 'none' });
+  inner.append(S('image', { x: 0, y: 0, width: 1, height: 1, href, preserveAspectRatio: 'none' }));
+  p.append(inner); ART_DEFS.append(p);
+  return S('rect', { ...b, fill: `url(#${id})` });
+}
+const FR = () => (ART && ART.frame) || {};
+// Does this window use one of the game's framed templates (and do we have their art)?
+const GameFramed = f => !!(FR().top && (f.portrait || /ButtonFrameTemplate|DefaultPanel/.test(f.template || '')));
+// Under the window's contents: the rock background and the title bar.
+function FrameBack(svg, f, b) {
+  const A = FR(), g = S('g', { filter: 'url(#shadow)' });
+  const bg = { x: b.x + 2, y: b.y + 21, width: Math.max(0, b.width - 4), height: Math.max(0, b.height - 23) };
+  const rock = A.rock && ArtTile(A.rock, bg, 256);
+  g.append(rock || S('rect', { ...bg, fill: '#1a1a1a' }));
+  if (A.titleBg) { const tb = ArtTileAtlas(A.titleBg, { x: b.x + 2, y: b.y + 3, width: Math.max(0, b.width - 27), height: 17 }, true); if (tb) g.append(tb); }
+  svg.append(g); return g;
+}
+// On top of the window's contents: the portrait and the metal border (Blizzard's NineSliceLayouts).
+function FrameBorder(svg, f, b) {
+  const A = FR(), portrait = !!f.portrait, put = el => el && svg.append(el);
+  if (portrait) {
+    const cx = b.x - 5 + 31, cy = b.y - 7 + 31, r = 30;
+    const id = 'por' + (++ART_N), clip = S('clipPath', { id }); clip.append(S('circle', { cx, cy, r })); svg.append(clip);
+    svg.append(S('circle', { cx, cy, r, fill: '#000' }));
+    if (DATA.logo) svg.append(S('image', { href: DATA.logo, x: cx - r, y: cy - r, width: r * 2, height: r * 2, 'clip-path': `url(#${id})` }));
+    else {
+      const own = String(f.root || f.name || '').replace(/^[^A-Za-z]+/, '');
+      Text(svg, { text: own ? own[0].toUpperCase() : 'A', font: 'GameFontNormalHuge' }, cx, cy, 'middle');
+    }
+  }
+  const tl = portrait ? A.portraitCorner : A.topLeft, ox = portrait ? -13 : -8;
+  if (!tl || !A.topRight || !A.bottomLeft || !A.bottomRight) return;
+  const TL = { x: b.x + ox, y: b.y - 16, width: tl.w, height: tl.h };
+  const TR = { x: b.x + b.width + 4 - A.topRight.w, y: b.y - 16, width: A.topRight.w, height: A.topRight.h };
+  const BL = { x: b.x + ox, y: b.y + b.height + 3 - A.bottomLeft.h, width: A.bottomLeft.w, height: A.bottomLeft.h };
+  const BR = { x: b.x + b.width + 4 - A.bottomRight.w, y: b.y + b.height + 3 - A.bottomRight.h, width: A.bottomRight.w, height: A.bottomRight.h };
+  if (A.top) put(ArtTileAtlas(A.top, { x: TL.x + TL.width, y: TL.y, width: TR.x - TL.x - TL.width, height: A.top.h }, true));
+  if (A.bottom) put(ArtTileAtlas(A.bottom, { x: BL.x + BL.width, y: BL.y + BL.height - A.bottom.h, width: BR.x - BL.x - BL.width, height: A.bottom.h }, true));
+  if (A.left) put(ArtTileAtlas(A.left, { x: TL.x, y: TL.y + TL.height, width: A.left.w, height: BL.y - TL.y - TL.height }, false));
+  if (A.right) put(ArtTileAtlas(A.right, { x: TR.x + TR.width - A.right.w, y: TR.y + TR.height, width: A.right.w, height: BR.y - TR.y - TR.height }, false));
+  put(ArtImg(tl.key, TL, tl.tc)); put(ArtImg(A.topRight.key, TR, A.topRight.tc));
+  put(ArtImg(A.bottomLeft.key, BL, A.bottomLeft.tc)); put(ArtImg(A.bottomRight.key, BR, A.bottomRight.tc));
+}
 function Window(svg, b, f) {
   // stone body, bronze outer frame, gold inner line, dark title band
   const g = S('g', { filter: 'url(#shadow)' });
@@ -701,7 +751,7 @@ function Stage(scene) {
   for (const f of fr) {
     // A window's portrait goes on top of that window's own parts, but under the windows after it.
     if (portraits.length && f.root !== portraits[portraits.length - 1][0].root) {
-      for (const [pf, pb] of portraits) Portrait(svg, pf, pb);
+      for (const [pf, pb] of portraits) GameFramed(pf) ? FrameBorder(svg, pf, pb) : Portrait(svg, pf, pb);
       portraits.length = 0;
     }
     const b = { x: f.l, y: Y(f), width: Math.max(W(f), 0.5), height: Math.max(H(f), 0.5) };
@@ -725,11 +775,16 @@ function Stage(scene) {
       if (op !== 1) g.setAttribute('opacity', op);
       svg.append(add(g, f)); continue;
     }
+    // The game's framed templates with their own art; with the game's art, a plain frame with no
+    // template or backdrop is invisible, like in game (its own textures still draw).
+    if ((f.depth === 0 || f.portrait) && GameFramed(f)) { add(FrameBack(svg, f, b), f); portraits.push([f, b]); continue; }
+    if (f.depth === 0 && f.kind === 'Frame' && FR().top && !f.template && !f.bd) continue;
     if (f.depth === 0 && f.kind === 'Frame' || f.portrait) { add(Window(svg, b, f), f); if (f.portrait) portraits.push([f, b]); continue; }
     if (f.kind === 'ScrollFrame' || f.kind === 'Slider') continue;
     if (f.header) { svg.append(add(S('rect', { ...b, rx: 3, fill: 'url(#bronze)', stroke: '#8a6a32' }), f)); continue; }
     if (f.kind === 'Button' && /UIPanelCloseButton/.test(f.template || '') || f.text === 'X') {
-      const real = TPL.closeUp && ArtImg(TPL.closeUp, b);
+      // Forever's close button is the red square (RedButton-Exit); the classic one if that's missing.
+      const real = (FR().close && ArtImg(FR().close.key, b, FR().close.tc)) || (TPL.closeUp && ArtImg(TPL.closeUp, b));
       if (real) { svg.append(add(real, f)); continue; }
       svg.append(add(S('rect', { ...b, rx: 4, fill: 'url(#red)', stroke: '#c9a227', 'stroke-width': 1.2 }), f));
       svg.append(S('path', { d: `M${f.l + W(f) * .3} ${Y(f) + H(f) * .3} L${f.l + W(f) * .7} ${Y(f) + H(f) * .7} M${f.l + W(f) * .7} ${Y(f) + H(f) * .3} L${f.l + W(f) * .3} ${Y(f) + H(f) * .7}`, stroke: '#ffd100', 'stroke-width': 2.2 }));
@@ -827,7 +882,7 @@ function Stage(scene) {
       add(Text(svg, f, x, y, anchor, f.sized && !f.nowrap ? W(f) : null, v), f);
     }
   }
-  for (const [f, b] of portraits) Portrait(svg, f, b);
+  for (const [f, b] of portraits) GameFramed(f) ? FrameBorder(svg, f, b) : Portrait(svg, f, b);
   return $('div', {}, ZoomBar(), $('div', { class: 'stage' }, svg));
 }
 function Hover(el, f) {
