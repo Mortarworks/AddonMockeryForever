@@ -63,6 +63,10 @@ body.live .stage svg .hitbox:hover { fill:rgba(255, 209, 0, .14); stroke:rgba(25
 .card.loading .bar div { height:100%; background:linear-gradient(#ffd100,#c9a227); transition:width .2s; }
 .card.shotcard { display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:13px; padding:8px 12px; }
 .card.shotcard button { margin-left:auto; border:1px solid #4a3a1e; background:linear-gradient(#2b2418,#17130c); color:#ffd100; padding:3px 10px; border-radius:5px; cursor:pointer; font:13px Georgia, serif; }
+.ctl details.mcp { font-size:12px; color:#d8d2c4; }
+.ctl details.mcp summary { cursor:pointer; color:#ffd100; font-size:13px; margin-top:4px; }
+.ctl details.mcp p { margin:6px 0; }
+.ctl pre.mcpcfg { max-height:none; font-size:11px; white-space:pre; overflow-x:auto; }
 .ctl .bgpick { background:#050505; color:#ffd100; border:1px solid #4a3a1e; border-radius:5px; padding:5px 6px; font:12px Georgia, serif; width:100%; }
 .ctl button { border:1px solid #4a3a1e; background:linear-gradient(#2b2418,#17130c); color:#ffd100; padding:6px 10px; border-radius:5px; cursor:pointer; font:13px Georgia, serif; text-align:left; }
 .ctl button:hover { background:linear-gradient(#3a301e,#1f190f); }
@@ -1108,6 +1112,18 @@ function LiveStart() {
     }
     pick.onchange = () => fetch('/bg', { method: 'POST', body: JSON.stringify({ id: pick.value }) }).then(() => location.reload());
     ctl.append($('h4', {}, 'Background'), pick);
+  }
+  // How to connect an AI assistant or any other MCP client: the settings, with this copy's path.
+  if (DATA.mcp && DATA.mcp.script) {
+    const json = JSON.stringify({ mcpServers: { 'addon-mockery': { command: 'node', args: [DATA.mcp.script] } } }, null, 2);
+    const pre = $('pre', { class: 'mcpcfg' }, json);
+    const copy = $('button', {}, 'Copy the settings');
+    copy.onclick = () => { navigator.clipboard.writeText(json).then(() => { copy.textContent = 'Copied'; setTimeout(() => copy.textContent = 'Copy the settings', 1500); }); };
+    ctl.append($('details', { class: 'mcp' },
+      $('summary', {}, 'Connect an AI assistant or other tool (MCP)'),
+      $('p', {}, 'Addon Mockery Forever is an MCP server: any MCP client (an AI assistant, an editor, your own tool) can load addons, read the screen, click, type and run commands here while you watch this page. Add this to your client\'s MCP servers (the file or settings page it uses for them), then restart the client:'),
+      pre, copy,
+      $('p', { class: 'muted' }, 'It runs on this PC: the client starts it. It explains itself to the AI when it connects (and has a guide tool), so there\'s nothing else to hand over. The tools: guide, list_addons, load_addon, screen, click, type, command, event, escape, reload, stop. Other programs can also drive the game through this page\'s HTTP endpoints (see the README).')));
   }
   if ((DATA.events || []).length) {
     ctl.append($('h4', {}, 'Make something happen'));

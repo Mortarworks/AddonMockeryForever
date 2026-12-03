@@ -7,8 +7,8 @@ fengari) in Node.js. It loads an addon from its `.toc` and then does one of thre
   fake game screen with the addon's windows where the code put them.
 - **Live:** keeps the game running and serves a page where you click, type and run slash commands
   yourself. The real addon code answers, and editing the addon's files reloads it on its own.
-- **MCP:** an AI assistant (any MCP client) drives the live game with tools (`src\mcp.js`), and whoever has the page
-  open sees every step.
+- **MCP:** an AI assistant or any other MCP client drives the live game with tools
+  (`src\mcp.js`, setup below), and whoever has the page open sees every step.
 
 It knows **Forever's real API**: Blizzard's own API documentation and UI code for the installed game
 version, downloaded on first use and kept up to date (see "Forever's API" below). With WoW Forever
@@ -34,7 +34,15 @@ the WoW install by itself.
    Click its windows, type slash commands in the box on the right, fire events, and watch the Log
    for errors and calls that don't exist in Forever. Save a file and the page reloads with the change.
 
-The first start downloads Blizzard's API docs for Forever (about 27 MB, once; later only what changed).
+6. **Optional, your own world behind it:** in WoW Forever, press **Alt+Z** to hide your UI and
+   take a screenshot (**Print Screen**). Pick it under **Background** in the page's sidebar (a
+   shot taken while the app runs gets a button for it). Until then it's a Classic loading screen.
+7. **Optional, an AI assistant or other tool:** open **"Connect an AI assistant or other tool
+   (MCP)"** in the sidebar, copy the settings into your client's MCP servers and restart it.
+   See "MCP" below.
+
+The first start downloads Blizzard's API docs for Forever (about 27 MB, once; later only what
+changed) and, with WoW Forever installed, gets your game's art ready behind a loading bar.
 
 No exe? From the folder: `node src\addonmock.js <AddonName> --live --open`.
 
@@ -214,14 +222,38 @@ From code:
     run({ addon, test: __dirname });            // test run
     live({ addon, test, port: 8766 });           // live server
 
-## MCP (an AI assistant drives it, you watch)
+## MCP: connect an AI assistant or any other tool
 
-Add it to any MCP client as a stdio server named `addon-mockery`:
+Addon Mockery Forever is an MCP server, so any MCP client can drive the fake game: an AI
+assistant, an editor, or your own tool. It loads your addon, reads the screen, clicks, types and
+runs slash commands, and you watch every step on the live page.
 
-    node <app folder>/src/mcp.js
+**Setting it up (once):** add it to your client's MCP servers, in the settings file or page your
+client uses for them, then restart the client. Most clients take this:
+
+    {
+      "mcpServers": {
+        "addon-mockery": {
+          "command": "node",
+          "args": ["C:/path/to/AddonMockeryForever/src/mcp.js"]
+        }
+      }
+    }
+
+Use the real path of your copy. The live page has it filled in for you: open the sidebar's
+**"Connect an AI assistant or other tool (MCP)"** and click **Copy the settings**. Clients with a
+command line for adding servers take the same thing: a stdio server named `addon-mockery` that
+runs `node <app folder>/src/mcp.js`.
+
+It runs on your PC (the client starts it); only Node.js is needed. Programs on this PC that don't
+speak MCP can drive the same game through the live page's HTTP endpoints at
+`http://127.0.0.1:8766/` (see "Live endpoints" above). For safety it only listens on this PC.
 
 The tools:
 
+- `guide`: how to use it well (the work loop, reading the screen, what problems and stand-ins
+  mean). The server also sends a short version of it when a client connects, so the AI knows the
+  basics without being told; no extra file needed.
 - `list_addons`: what's in `Addons`.
 - `load_addon {addons: [names or folders] | addon_folder, test_folder?}`: starts the live game and
   returns the page link.

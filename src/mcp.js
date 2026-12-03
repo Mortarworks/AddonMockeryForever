@@ -12,7 +12,40 @@ const PORT = Number(process.env.ADDONMOCK_PORT || 8766);
 const BASE = `http://127.0.0.1:${PORT}`;
 let child = null, loaded = null;
 
+// What an AI client needs to know to use this well. The first part goes out with the connect
+// handshake (MCP "instructions", read automatically); the whole text comes from the guide tool.
+const GUIDE_SHORT = `Addon Mockery Forever: a fake World of Warcraft Forever client for building addons without the game. You drive it with these tools while the user watches the live page.
+How to work: call list_addons to see what's linked, load_addon to start one (it returns the live page link and the screen), then screen to read what's open, and click / type / command / event / escape to act. Every action returns the new screen. Call guide once for the full how-to (reading the screen, what problems and stand-ins mean, tips).`;
+
+const GUIDE = `${GUIDE_SHORT}
+
+WHAT IT IS
+- The real addon code runs (Lua 5.3 via fengari) in a fake WoW Forever game. Forever = the modern WoW client with Classic content, level 60 (## Interface: 16001).
+- The fake game knows Forever's real API from Blizzard's own docs and UI code. Calls it doesn't implement still answer with the right shape (false, 0, "", tables with the documented fields). Calls that don't exist in Forever are flagged, because they would error in game too.
+- With WoW Forever installed, the page shows the game's real art and fonts. Text sizes and wrapping (GetStringWidth, GetStringHeight) use the real font metrics, so layout matches the game closely.
+
+THE LOOP
+1. list_addons: addons linked in the app's Addons folder (name, version, test folder or generic).
+2. load_addon {addons: ["Name"]} (or addon_folder: a path). Several addons load together. It starts the live game and returns the page link (default http://127.0.0.1:8766/) and the first screen. Tell the user the link so they can watch.
+3. screen: every open window with its texts. Things you can click have [ids]; text boxes and check boxes are marked. Then the chat, problems, stand-ins and notes.
+4. Act: click {id} or click {text: "Exact button text"} (index picks a later match, right: true right-clicks); type {id, text} (presses Enter unless enter: false); command {line: "/slash args"}; event {name: "BANKFRAME_OPENED"} (also MERCHANT_SHOW, MAIL_SHOW, AUCTION_HOUSE_SHOW...); escape closes the top window.
+5. Editing the addon's files reloads it by itself within a second or two; reload forces it. stop ends the game this server started.
+
+READING THE SCREEN
+- Problems = Lua errors and failures in the addon: fix these first. They name the file and line.
+- "Stood in for X: returns ..." = an API the fake game doesn't implement; it answered with a documented placeholder. Usually fine, but the addon may act differently than in game when it relies on that value.
+- "X isn't in Forever's API" = the addon calls something that doesn't exist on Forever. That is a real bug.
+- The chat shows what the addon printed.
+
+TIPS
+- Don't guess game facts: Forever differs from both retail and vanilla. Check the API in the screen's notes or ask the user.
+- The user can Shift+drag windows on the page, pick a background, and take screenshots there; you see their clicks as changes in screen.
+- One fake game per port. If load_addon says the port is busy, a game is already running (maybe the user's own); ask before stopping it.
+- Only the user's own addons and test folders are touched: the app reads the WoW install, it never changes it, and WoW doesn't need to run.`;
+
 const TOOLS = [
+  { name: 'guide', description: 'How to use Addon Mockery Forever well: the work loop, reading the screen, what problems and stand-ins mean, tips. Read it once before starting.',
+    inputSchema: { type: 'object', properties: {} } },
   { name: 'list_addons', description: 'The addons in AddonMockeryForever\\Addons (name, title, version, linked or copied, test folder or generic).',
     inputSchema: { type: 'object', properties: {} } },
   { name: 'load_addon', description: 'Start the fake WoW Forever game with one or more addons and serve the live page. Addons by name (from AddonMockeryForever\\Addons) or folder path. One addon uses its test folder (given, or from addons.json); several, or one with no test folder, load in the generic fake game, which lists game APIs they were missing. Replaces what this server loaded before.',
@@ -82,6 +115,7 @@ async function findId(text, index) {
 }
 
 async function callTool(name, a) {
+  if (name === 'guide') return GUIDE;
   if (name === 'load_addon') return load(a);
   if (name === 'list_addons') {
     const list = require('./addonmock.js').listAddons();
@@ -121,7 +155,7 @@ async function handle(line) {
   const reply = result => send({ jsonrpc: '2.0', id: m.id, result });
   if (m.method === 'initialize') return reply({ protocolVersion: m.params && m.params.protocolVersion || '2025-06-18', capabilities: { tools: {} },
     serverInfo: { name: 'addon-mockery', version: '0.2.0' },
-    instructions: 'Drives a WoW Forever addon in a fake game. load_addon first; screen shows what is open; click/type/command/event act; the user watches the live page.' });
+    instructions: GUIDE_SHORT });
   if (m.method === 'tools/list') return reply({ tools: TOOLS });
   if (m.method === 'tools/call') {
     try { reply({ content: [{ type: 'text', text: String(await callTool(m.params.name, m.params.arguments || {})) }] }); }

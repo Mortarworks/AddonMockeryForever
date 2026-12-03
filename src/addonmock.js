@@ -352,6 +352,7 @@ function live(opts) {
   const data = { live: true, title: g.title, version: g.version, logo: g.logo, events: g.config.liveEvents || [], pageStamp,
     art: { tpl: art.templateArt(), screen: art.screenArt(), frame: art.frameArt(), real: art.available(), fonts: Object.fromEntries(art.fonts().map(n => [n, `/font/${n}.ttf`])) } };
   // The background is read per page load, so picking another one shows on the next reload.
+  data.mcp = { script: path.join(__dirname, 'mcp.js').replace(/\\/g, '/') };
   const pageData = () => ({ ...data, pageStamp, art: { ...data.art, bg: art.background(true), bgs: art.backgrounds(), bgId: art.backgroundChoice() } });
   const server = http.createServer((req, res) => {
     const send = (code, type, body) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
