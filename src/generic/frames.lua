@@ -57,9 +57,11 @@ local function Part(self, key, kind)
   end
   return p
 end
-Obj.__index = function(t, k)
-  local m = rawget(Obj, k)
-  if m then return m end
+-- Like the game, a frame's metatable __index is a plain table of methods (libraries such as
+-- Poncho read getmetatable(UIParent).__index and call methods from it). Methods the fake frames
+-- don't define come from the fallback below, which works for any frame passed as self.
+Obj.__index = Obj
+setmetatable(Obj, { __index = function(_, k)
   if type(k) ~= "string" or not k:match("^%u") then return nil end
   local part = k:match("^Get(%w*Texture)$")
   if part then return function(self) return Part(self, "_part" .. part, "Texture") end end
@@ -71,11 +73,10 @@ Obj.__index = function(t, k)
   if part then return function(self) return Part(self, "_part" .. part, "FontString") end end
   -- A method the fake frames don't have: noted (with what Forever's docs say) only when it's
   -- actually called, so "if frame.Something then" checks don't raise false alarms.
-  local kind = rawget(t, "_kind")
-  return function(...)
-    if MockMethod then return MockMethod(kind, k)(...) end
+  return function(self, ...)
+    if MockMethod then return MockMethod(type(self) == "table" and rawget(self, "_kind") or "Frame", k)(self, ...) end
   end
-end
+end })
 local function Fire(self, name, ...)
   local fn = self._scripts[name]
   if fn then fn(self, ...) end
@@ -241,6 +242,15 @@ function Obj:CreateMaskTexture() return new("MaskTexture", self) end
 function Obj:CreateFontString(_, layer, font) local t = new("FontString", self); t._font = font; return t end
 -- Looks, recorded for the preview
 function Obj:SetTextColor(r, g, b) self._tcolor = { r, g, b } end
+-- Attributes (SetAttribute / GetAttribute), kept per frame; OnAttributeChanged runs like in game.
+function Obj:SetAttribute(k, v)
+  local a = rawget(self, "_attrs") or {}
+  rawset(self, "_attrs", a)
+  a[k] = v
+  local fn = self._scripts.OnAttributeChanged
+  if fn then fn(self, k, v) end
+end
+function Obj:GetAttribute(k) local a = rawget(self, "_attrs") return a and a[k] end
 -- Moving windows (Shift+drag on the live page moves them; see LiveMove in preview.lua).
 function Obj:SetMovable(v) self._movable = v and true or nil end
 function Obj:IsMovable() return self._movable or false end

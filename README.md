@@ -106,6 +106,29 @@ Only changed files are downloaded, and the game reloads with them. By hand:
 The docs live in `apidocs\` (about 27 MB, Blizzard's text: downloaded on each PC, never in git).
 `apidocs\forever-api.lua` is the lookup built from them.
 
+## Loading any addon
+
+The generic fake game is meant to run other people's addons too, not only your own:
+
+- **The Addons list** (live sidebar, "Addons: load others"): everything in your WoW Forever
+  `Interface\AddOns` folder plus the app's `Addons` folder. Tick some and load them; it's like
+  logging in with just those enabled.
+- **Dependencies:** an addon's `## Dependencies` / `## RequiredDeps` load first, found among your
+  installed addons, like in game. One that isn't installed is listed as a problem.
+- **The right .toc:** for addons that ship one per game version, the one Forever loads (its
+  `## Interface` lists 16xxx, then `_Forever` / `_Camelot`, then the plain name).
+- **Blizzard's own code:** the generic game runs Blizzard's shared UI Lua (Mixin, pools,
+  callback registries, EventRegistry, formatters, NineSlice, dropdowns, constants) from the
+  downloaded UI code, plus Blizzard's 27,000 global strings from your install (`ITEM_QUALITY0_DESC`
+  and the like), WoW's Lua 5.1 extras (`strsplit`, `loadstring`, `bit`, degree-based `sin`...),
+  Forever's project constants (`WOW_PROJECT_ID` 18, Camelot), the standard colors and fonts.
+- **Unknown APIs don't stop an addon:** a call Forever doesn't have is flagged, and its stand-in
+  works as a function, a table and a value, so the addon keeps loading and you see everything
+  that's missing at once.
+- **Your code editor:** `file.lua:123` in the Log opens that line in your editor (VS Code, Cursor,
+  Windsurf, VSCodium, Sublime Text, Notepad++, or the Windows default; pick it in the sidebar), and
+  "Open the addon in the editor" opens the addon's folder.
+
 ## Game art
 
 If WoW Forever is installed, the fake game shows the real art and fonts, taken from **your own
@@ -154,6 +177,8 @@ Blizzard's art is in it.
 
 - **`--chat`:** prints the chat after a test run. **`--out`:** where the scenes page goes.
 - **`--no-art`:** don't use the game's art and fonts from your install (the plain look).
+- **`--remote`:** live, locked with a secret key, with a phone link through a Cloudflare quick
+  tunnel (see "On a phone").
 - **Addons by name** (from `Addons`) or by path.
   - Several load together in the generic fake game, each with its own namespace and
     `ADDON_LOADED`.
@@ -170,6 +195,13 @@ Blizzard's art is in it.
   - **Clicking:** click any button, tab, checkbox or row on the fake screen; right-click works too.
     Every clickable thing takes clicks on its whole box, and a soft gold glow shows what a click
     will hit. Click a text box to type in it.
+  - **Addon only:** the ⛶ button on the bar shows just your addon's windows on a plain
+    background, full screen; Escape brings the game screen back.
+  - **On a phone:** the page fits a phone screen (the game screen first, the sidebar under it),
+    taps click, and **✥ Move windows** lets a drag move windows. To open it on your phone from
+    anywhere, start with `--remote`: the page is locked with a secret key, and a free Cloudflare
+    quick tunnel (cloudflared, fetched into `tools\` the first time, no account and no port
+    forwarding) prints a `Phone link: https://...trycloudflare.com/?key=...` to open.
   - **Moving windows:** hold Shift and drag a window. A gold outline follows the mouse and the
     window moves when you let go; its OnDragStart and OnDragStop run, so an addon that saves its
     spot does.
@@ -211,10 +243,10 @@ Blizzard's art is in it.
     (the zoom stays), and changed fake-game Lua (`src\preview.lua`, `src\generic\`, the test
     folder) restarts the game.
 - **Live endpoints** (the page and `mcp.js` use them):
-  - `GET /state` (JSON), `GET /text` (plain text), `GET /icon/<name>.jpg`, `/tex/<key>.png`,
+  - `GET /state` (JSON), `GET /text` (plain text), `GET /addons` (what can be loaded), `GET /icon/<name>.jpg`, `/tex/<key>.png`,
     `/font/<name>.ttf`, `/bgshot/<screenshot>`;
   - `POST /click {id, button}`, `/type {id, text, enter}`, `/cmd {line}`, `/event {name}`,
-    `/move {id, dx, dy}`, `/bg {id}`, `/escape`, `/tick`, `/reload`, `/restart`, `/shot {png}`.
+    `/move {id, dx, dy}`, `/bg {id}`, `/load {dirs}`, `/open {file, line} | {folder}`, `/editor {id}`, `/escape`, `/tick`, `/reload`, `/restart`, `/shot {png}`.
 
 From code:
 
@@ -285,6 +317,11 @@ The frame mock must record `_shown`, `_regions`, `_children`, `_kind` and `_name
   `extra.before/bags/moves` adds a bags before/after section.
 - `Problem(text)` adds a problem. `OUTPUT_PROBLEMS` and `OUTPUT_CHAT` ("\n"-joined) are read too.
 
+## Support
+
+Addon Mockery Forever is free and open source. If it saves you time, you can support it at
+https://donorbox.org/generalwrex (also the ♥ link in the launcher and on the live page).
+
 ## Files
 
 What you use sits at the top; the source is in `src\`. The repository is
@@ -294,6 +331,7 @@ ready-to-run zip with the exe. `.gitignore` keeps out:
 - `Addons\` (links to real addons), `addons.json` and `settings.json` (yours);
 - the built exe, `launcher-last.txt` and preview pages;
 - `apidocs\`, `gameart\`, `icons\` and `screenshots\` (Blizzard's text and art, made on each PC);
+- `tools\` (cloudflared, fetched the first time `--remote` runs);
 - `addonmock-live.log`.
 
 The files:
@@ -312,6 +350,8 @@ The files:
 - `src\generic\`: the fake game for any addon.
   - `frames.lua`: frames, layout, text metrics and timers.
   - `missing.lua`: stand-ins and Forever API checks.
+  - `after-ui.lua`: what the Forever client sets up after Blizzard's UI code (project constants,
+    colors, fonts).
   - `api.lua`: the common API and the game windows.
   - `start.lua`: logging in.
 - `src\launcher\`: the exe's source (`Launcher.cs`), `build.ps1`, `make-icon.ps1` and `icon.ico`.

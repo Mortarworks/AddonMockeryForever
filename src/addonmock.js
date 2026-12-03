@@ -43,6 +43,88 @@ function findAddon(nameOrPath) {
   if (known) return known.dir;
   throw new Error(`no addon "${nameOrPath}" (not a folder with a .toc, and not in ${ADDONS})`);
 }
+// Your settings (settings.json next to the app, not in git): background, editor...
+function readSettings() { try { return JSON.parse(fs.readFileSync(path.join(HOME, 'settings.json'), 'utf8')); } catch (e) { return {}; } }
+function writeSettings(s) { fs.writeFileSync(path.join(HOME, 'settings.json'), JSON.stringify(s, null, 2)); }
+// Code editors on this PC, for "open this file at this line" links: [{ id, name, exe, args(file, line) }].
+function findEditors() {
+  const out = [];
+  const env = k => process.env[k] || '';
+  const which = cmd => { try { return require('child_process').execSync(`where ${cmd}`, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().split(/\r?\n/)[0].trim() || null; } catch (e) { return null; } };
+  const first = list => list.find(p => p && fs.existsSync(p)) || null;
+  const goto = (f, l) => ['-g', `${f}:${l || 1}`];
+  const add = (id, name, exe, args) => { if (exe) out.push({ id, name, exe, args }); };
+  if (process.platform === 'win32') {
+    add('vscode', 'VS Code', first([which('code.cmd'), path.join(env('LOCALAPPDATA'), 'Programs', 'Microsoft VS Code', 'bin', 'code.cmd'), path.join(env('ProgramFiles'), 'Microsoft VS Code', 'bin', 'code.cmd')]), goto);
+    add('cursor', 'Cursor', first([which('cursor.cmd'), path.join(env('LOCALAPPDATA'), 'Programs', 'cursor', 'resources', 'app', 'bin', 'cursor.cmd')]), goto);
+    add('windsurf', 'Windsurf', first([which('windsurf.cmd'), path.join(env('LOCALAPPDATA'), 'Programs', 'Windsurf', 'bin', 'windsurf.cmd')]), goto);
+    add('vscodium', 'VSCodium', first([which('codium.cmd'), path.join(env('LOCALAPPDATA'), 'Programs', 'VSCodium', 'bin', 'codium.cmd')]), goto);
+    add('sublime', 'Sublime Text', first([path.join(env('ProgramFiles'), 'Sublime Text', 'subl.exe'), path.join(env('ProgramFiles'), 'Sublime Text 3', 'subl.exe')]), (f, l) => [`${f}:${l || 1}`]);
+    add('notepadpp', 'Notepad++', first([path.join(env('ProgramFiles'), 'Notepad++', 'notepad++.exe'), path.join(env('ProgramFiles(x86)'), 'Notepad++', 'notepad++.exe')]), (f, l) => [`-n${l || 1}`, f]);
+  }
+  out.push({ id: 'default', name: 'Windows default app', exe: null, args: null });
+  return out;
+}
+function openInEditor(editor, file, line) {
+  const cp = require('child_process');
+  if (!editor || !editor.exe) {
+    if (process.platform === 'win32') cp.spawn('cmd', ['/c', 'start', '', file], { detached: true, stdio: 'ignore' }).unref();
+    else cp.spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [file], { detached: true, stdio: 'ignore' }).unref();
+    return;
+  }
+  const args = editor.args(file, line);
+  // .cmd launchers go through cmd; real programs start directly.
+  if (/\.cmd$/i.test(editor.exe)) cp.spawn('cmd', ['/c', editor.exe, ...args], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  else cp.spawn(editor.exe, args, { detached: true, stdio: 'ignore' }).unref();
+}
+// The .toc Forever would load from an addon folder that ships several (Questie_Forever.toc,
+// BetterBags_Vanilla.toc...): one whose ## Interface lists Forever's 16xxx first, then the
+// Forever / Camelot flavor names, then the plain <Folder>.toc, then the Classic ones.
+function pickToc(dir) {
+  let tocs = [];
+  try { tocs = fs.readdirSync(dir).filter(f => /\.toc$/i.test(f)); } catch (e) { return null; }
+  if (tocs.length <= 1) return tocs[0] || null;
+  const folder = path.basename(dir).toLowerCase();
+  const score = f => {
+    const name = f.replace(/\.toc$/i, '').toLowerCase();
+    let s = 0, text = '';
+    try { text = fs.readFileSync(path.join(dir, f), 'utf8'); } catch (e) {}
+    const iface = (/^## Interface:\s*(.+)$/mi.exec(text) || [])[1] || '';
+    if (/\b16\d{3}\b/.test(iface)) s += 100;
+    if (/[-_](forever|camelot)$/.test(name)) s += 50;
+    if (name === folder) s += 20;
+    if (/[-_](vanilla|classic)$/.test(name)) s += 10;
+    if (/[-_](mainline|tbc|bcc|wrath|cata|mists)$/.test(name)) s -= 10;
+    return s;
+  };
+  return tocs.map(f => [f, score(f)]).sort((a, b) => b[1] - a[1])[0][0];
+}
+module.exports.pickToc = pickToc;
+// Every addon you could load: the app's Addons folder, plus every addon installed in the game
+// (Forever's Interface\AddOns, Blizzard's own left out): { name, dir, title, version, where }.
+function allAddons(hintDirs = []) {
+  const out = [], seen = new Set();
+  const addOne = (dir, name, where) => {
+    let real = dir;
+    try { real = fs.realpathSync(dir).toLowerCase(); } catch (e) {}
+    if (seen.has(real)) return;
+    let toc;
+    try { toc = pickToc(dir); } catch (e) { return; }
+    if (!toc) return;
+    seen.add(real);
+    const text = fs.readFileSync(path.join(dir, toc), 'utf8');
+    const meta = k => ((text.match(new RegExp('^## ' + k + ':\\s*(.+)$', 'm')) || [])[1] || '').trim();
+    out.push({ name, dir, title: meta('Title').replace(/\|c[0-9a-f]{8}|\|r|\|T[^|]*\|t/gi, '').trim() || name, version: meta('Version') || '', where });
+  };
+  for (const a of listAddons()) addOne(a.dir, a.name, 'Addons folder');
+  let root = null;
+  try { root = require('./apidocs.js').gameRoot(hintDirs.length ? hintDirs : listAddons().map(a => a.dir)); } catch (e) {}
+  const gameDir = root && path.join(root, '_forever_', 'Interface', 'AddOns');
+  if (gameDir && fs.existsSync(gameDir)) {
+    for (const name of fs.readdirSync(gameDir)) if (!/^Blizzard_/i.test(name)) addOne(path.join(gameDir, name), name, 'WoW Forever');
+  }
+  return out.sort((a, b) => a.title.localeCompare(b.title));
+}
 // Every addon in the Addons folder: { name, dir, title, version, test, linked }.
 function listAddons() {
   if (!fs.existsSync(ADDONS)) return [];
@@ -50,7 +132,7 @@ function listAddons() {
   return fs.readdirSync(ADDONS).map(name => {
     const dir = path.join(ADDONS, name);
     let toc;
-    try { toc = fs.readdirSync(dir).find(f => /\.toc$/i.test(f)); } catch (e) { return null; }
+    try { toc = pickToc(dir); } catch (e) { return null; }
     if (!toc) return null;
     const text = fs.readFileSync(path.join(dir, toc), 'utf8');
     const meta = k => ((text.match(new RegExp('^## ' + k + ':\\s*(.+)$', 'm')) || [])[1] || '').trim();
@@ -63,20 +145,66 @@ function listAddons() {
 // Load the fake game and the addon(s). Returns what the run and live modes need.
 // One addon: its test folder (from opts.test or addons.json), or the generic game. Several: the
 // generic game, each addon with its own namespace, loaded in the order given.
-let FONT_LUA = null;
+let FONT_LUA = null, GS_LUA = null;
+// Blizzard's shared UI files the generic fake game runs, in load order (paths under
+// apidocs\ui\Interface\AddOns, downloaded by apidocs.js).
+const BLIZZARD_UI = [
+  'Blizzard_FrameXMLBase/Constants.lua', 'Blizzard_FrameXMLBase/Shared/Constants.lua', 'Blizzard_FrameXMLBase/Camelot/Constants.lua',
+  'Blizzard_SharedXMLBase/Mixin.lua', 'Blizzard_SharedXMLBase/TableUtil.lua', 'Blizzard_SharedXMLBase/FunctionUtil.lua',
+  'Blizzard_SharedXMLBase/MathUtil.lua', 'Blizzard_SharedXMLBase/Flags.lua', 'Blizzard_SharedXMLBase/EnumUtil.lua',
+  'Blizzard_SharedXMLBase/Color.lua', 'Blizzard_SharedXMLBase/CallbackRegistry.lua', 'Blizzard_SharedXMLBase/CallbackRegistrant.lua',
+  'Blizzard_SharedXMLBase/GlobalCallbackRegistry.lua', 'Blizzard_SharedXMLBase/Pools.lua', 'Blizzard_SharedXMLBase/FrameUtil.lua',
+  'Blizzard_SharedXMLBase/AnchorUtil.lua', 'Blizzard_SharedXMLBase/TextureUtil.lua', 'Blizzard_SharedXMLBase/Rectangle.lua',
+  'Blizzard_SharedXMLBase/Event.lua', 'Blizzard_SharedXMLBase/TimerUtil.lua', 'Blizzard_SharedXMLBase/TimedCallback.lua',
+  'Blizzard_SharedXMLBase/ObjectUpdater.lua', 'Blizzard_SharedXMLBase/LocaleUtil.lua', 'Blizzard_SharedXMLBase/ErrorUtil.lua',
+  'Blizzard_SharedXMLBase/AddOnUtil.lua', 'Blizzard_SharedXMLBase/FrameFactory.lua', 'Blizzard_SharedXMLBase/TaggableObject.lua',
+  'Blizzard_SharedXMLBase/ButtonStateBehavior.lua', 'Blizzard_SharedXMLBase/RegionLayoutManager.lua',
+  'Blizzard_SharedXML/TimeUtil.lua', 'Blizzard_SharedXML/FormattingUtil.lua', 'Blizzard_SharedXML/NineSlice.lua',
+  'Blizzard_SharedXML/Mainline/NineSliceLayouts.lua', 'Blizzard_SharedXML/SharedTooltipTemplates.lua',
+  'Blizzard_SharedXML/Mainline/UIDropDownMenu.lua',
+];
 function boot(opts) {
   const { lua, lauxlib, lualib, to_luastring } = loadFengari();
-  const dirs = (opts.addons || [opts.addon]).map(findAddon);
+  let dirs = (opts.addons || [opts.addon]).map(findAddon);
+  const depProblems = [];
+  const testDir0 = dirs.length === 1 ? (opts.test || addonTests()[path.basename(dirs[0])] || GENERIC) : GENERIC;
+  // Like the game: an addon's required dependencies (## Dependencies / ## RequiredDeps / ## Dep...)
+  // load before it, found among the installed addons; missing ones are reported. Not for addons
+  // with their own test folder (those bring their own fakes).
+  if (testDir0 === GENERIC) {
+    let known = null;
+    const out = [], seen = new Set();
+    const add = (dir, chain) => {
+      const key = dir.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      const tocName = pickToc(dir);
+      const text = tocName ? fs.readFileSync(path.join(dir, tocName), 'utf8') : '';
+      const deps = [];
+      for (const m of text.matchAll(/^##\s*(?:Dependencies|RequiredDeps|Dep\w*)\s*:\s*(.+)$/gmi)) deps.push(...m[1].split(',').map(s => s.trim()).filter(Boolean));
+      for (const d of deps) {
+        if (/^Blizzard_/i.test(d)) continue;
+        known = known || allAddons(dirs);
+        const hit = known.find(k => k.name.toLowerCase() === d.toLowerCase());
+        if (hit) add(hit.dir, chain.concat(path.basename(dir)));
+        else depProblems.push(`${path.basename(dir)} needs ${d}, which isn't installed (install it, or check its .toc's dependencies)`);
+      }
+      out.push(dir);
+    };
+    for (const d of dirs) add(d, []);
+    dirs = out;
+  }
   const single = dirs.length === 1;
-  const testDir = single ? (opts.test || addonTests()[path.basename(dirs[0])] || GENERIC) : GENERIC;
+  const testDir = single ? testDir0 : GENERIC;
   const config = Object.assign({ mocks: [], scenario: 'scenario.lua', env: false },
     JSON.parse(fs.readFileSync(path.join(testDir, 'addonmock.json'), 'utf8')), opts.config || {});
   const addons = dirs.map(dir => {
-    const tocName = fs.readdirSync(dir).find(f => f.toLowerCase().endsWith('.toc'));
+    const tocName = pickToc(dir);
     if (!tocName) throw new Error('no .toc in ' + dir);
     const toc = fs.readFileSync(path.join(dir, tocName), 'utf8');
     const meta = k => ((toc.match(new RegExp('^## ' + k + ':\\s*(.+)$', 'm')) || [])[1] || '').trim();
-    const name = (single && config.addon) || tocName.replace(/\.toc$/i, '');
+    // The game names an addon by its folder (Questie, even when it loads Questie_Forever.toc).
+    const name = (single && config.addon) || path.basename(dir);
     return { dir, toc, name, version: meta('Version') || '?', title: meta('Title').replace(/\|c[0-9a-f]{8}|\|r/gi, '') || name };
   });
   const version = single ? addons[0].version : addons.map(a => `${a.name} ${a.version}`).join(', ');
@@ -116,10 +244,38 @@ ADDON_META = { ${addons.map(a => `[${JSON.stringify(a.name)}] = { Version = ${JS
     }
     exec(FONT_LUA, 'font-widths');
   }
+  // Blizzard's global strings (27,000+, from the install's GlobalStrings table), so addons that use
+  // ITEM_QUALITY0_DESC, BAG_NAME_BACKPACK and the like get the real text.
+  if (GS_LUA === null) {
+    try { GS_LUA = new (require('./gameart.js').GameArt)(dirs).globalStringsLua(); } catch (e) { GS_LUA = ''; }
+  }
+  if (GS_LUA) { try { exec(GS_LUA, 'globalstrings.lua'); } catch (e) { console.log('global strings not loaded: ' + e.message); } }
   for (const m of config.mocks) exec(fs.readFileSync(path.join(testDir, m), 'utf8'), m);
+  // The generic game also runs Blizzard's own shared UI code (downloaded with the API docs), so
+  // addons get the real Mixin, pools, callback registries, formatters, NineSlice, dropdowns...
+  // Each file runs on its own (one failing can't stop the rest); the fake game's own versions of
+  // CreateFrame and the like are kept.
+  let blizzardUi = 0;
+  if (config.learnMissing) {
+    const ui = path.join(HOME, 'apidocs', 'ui', 'Interface', 'AddOns');
+    const keep = 'local __keep = { CreateFrame = CreateFrame, Rect = Rect, print = print, GameTooltip = GameTooltip, UIParent = UIParent }';
+    const restore = 'for k, v in pairs(__keep) do _G[k] = v end';
+    for (const f of BLIZZARD_UI) {
+      const file = path.join(ui, ...f.split('/'));
+      if (!fs.existsSync(file)) continue;
+      setString('__SRC', fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
+      try { exec(`${keep}\nlocal fn = load(__SRC, "@Blizzard/${f}")\nif fn then pcall(fn, "${f.split('/')[0]}", {}) end\n${restore}`, 'Blizzard UI'); blizzardUi++; } catch (e) {}
+    }
+    // What the Forever client itself sets up next: project and expansion constants, colors, fonts.
+    try { exec(fs.readFileSync(path.join(__dirname, 'generic', 'after-ui.lua'), 'utf8'), 'after-ui.lua'); } catch (e) { console.log('after-ui.lua: ' + e.message); }
+    // What the game does at startup with that code: EventRegistry takes any event name.
+    try { exec('if EventRegistry and rawget(EventRegistry, "OnLoad") and not rawget(EventRegistry, "frameEventFrame") then pcall(EventRegistry.OnLoad, EventRegistry) end', 'ui start'); } catch (e) {}
+    // Stand-ins Blizzard's code needed aren't the addon's: the lists start after them.
+    try { exec('MOCK_MISSING_SKIP = MOCK_MISSING_ORDER and #MOCK_MISSING_ORDER or 0', 'skip'); } catch (e) {}
+  }
   exec(fs.readFileSync(path.join(__dirname, 'preview.lua'), 'utf8'), 'preview.lua');
 
-  const problems = [], files = [];
+  const problems = [...depProblems], files = [];
   for (const addon of addons) {
     // This addon's name and namespace: NS (and ns, ns.env for setfenv-style addons). Each addon
     // gets its own; the last one loaded stays as NS for scenarios (one addon = its own).
@@ -133,10 +289,11 @@ ADDON_META = { ${addons.map(a => `[${JSON.stringify(a.name)}] = { Version = ${JS
     // An xml file: its <Script file="..."/> in order, and <Include file="..."/> xml files inside it.
     const addXml = (file, depth) => {
       if (depth > 8 || !fs.existsSync(path.join(addon.dir, file))) return;
-      const xml = fs.readFileSync(path.join(addon.dir, file), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+      const xml = fs.readFileSync(path.join(addon.dir, file), 'utf8').replace(/^﻿/, '').replace(/<!--[\s\S]*?-->/g, '');
       for (const m of xml.matchAll(/<(Script|Include)\s+file="([^"]+)"/gi)) {
         const sub = path.posix.join(path.posix.dirname(file), m[2].replace(/\\/g, '/'));
-        if (m[1].toLowerCase() === 'include') addXml(sub, depth + 1);
+        // <Include> usually names another xml file, but the game also runs a .lua named there.
+        if (m[1].toLowerCase() === 'include' && !/\.lua$/i.test(sub)) addXml(sub, depth + 1);
         else list.push({ file: sub, global: true });
       }
     };
@@ -148,13 +305,18 @@ ADDON_META = { ${addons.map(a => `[${JSON.stringify(a.name)}] = { Version = ${JS
     for (const { file, global } of list) {
       const label = single ? file : `${addon.name}/${file}`;
       files.push({ file: label, global });
-      setString('__SRC', fs.readFileSync(path.join(addon.dir, file), 'utf8'));
+      // Like the game: a listed file that isn't there is reported and skipped; a UTF-8 byte-order
+      // mark at the start (some editors add one) is dropped before Lua sees it.
+      let src;
+      try { src = fs.readFileSync(path.join(addon.dir, file), 'utf8'); }
+      catch (e) { problems.push(`${label}: listed in the .toc but the file isn't there`); continue; }
+      setString('__SRC', src.replace(/^﻿/, ''));
       // An explicit nil env would leave the chunk with no globals at all, so plain files get none.
       const loader = global || !config.env ? `load(__SRC, "@${label}")` : `load(__SRC, "@${label}", "t", ns.env)`;
       // learnMissing: a missing game API gets stubbed and the file runs again (generic\missing.lua).
       const runIt = config.learnMissing ? `local ok, e = MockCall("${label}", fn, ADDON_NAME, NS); if not ok then error(e, 0) end` : `fn(ADDON_NAME, NS)`;
       try { exec(`local fn, err = ${loader}; if not fn then error(err, 0) end; ${runIt}`, label); }
-      catch (e) { problems.push(label + ': ' + e.message); }
+      catch (e) { problems.push(label + ': ' + (e.message == null || e.message === 'null' ? 'an error with no message (error(nil) or a table)' : e.message)); }
     }
   }
   let logo = null;
@@ -228,7 +390,7 @@ function run(opts) {
 // the new code within a couple of seconds. POST /reload does the same by hand.
 function live(opts) {
   const http = require('http');
-  let g, loadedAt = 0, reloads = 0, lastChange = '', pageStamp = Date.now(), restartSelf = () => {};
+  let g, loadedAt = 0, reloads = 0, lastChange = '', pageStamp = Date.now(), restartSelf = () => {}, watchAddons = () => {};
   const liveNotes = []; // shown in the page's Log
   const note = text => { liveNotes.push({ at: Date.now(), text }); if (liveNotes.length > 50) liveNotes.shift(); console.log(text); };
   const iconCache = new Map(), iconMissing = new Set();
@@ -319,18 +481,28 @@ function live(opts) {
     const list = args.map((_, i) => '__A' + (i + 1)).join(', ');
     try { g.exec(`${fn}(${list})`, fn); } catch (e) { g.problems.push(fn + ': ' + e.message); }
   };
-  if (opts.watch !== false) {
-    let timer = null;
-    for (const dir of g.dirs) {
+  // The loaded addons' folders: a changed file reloads (a linked addon is watched where it really
+  // is). Addons loaded later from the page's list get watched then; ones no longer loaded are ignored.
+  const watched = new Set();
+  let timer = null;
+  watchAddons = dirs => {
+    if (opts.watch === false) return;
+    for (const dir of dirs) {
+      let real; try { real = fs.realpathSync(dir); } catch (e) { continue; }
+      if (watched.has(real.toLowerCase())) continue;
+      watched.add(real.toLowerCase());
       try {
-        // A linked addon (junction in Addons) is watched where it really is.
-        fs.watch(fs.realpathSync(dir), { recursive: true }, (_, file) => {
+        fs.watch(real, { recursive: true }, (_, file) => {
           if (!file || !/\.(lua|xml|toc)$/i.test(file)) return;
+          if (!g.dirs.some(d => { try { return fs.realpathSync(d).toLowerCase() === real.toLowerCase(); } catch (e) { return false; } })) return;
           clearTimeout(timer);
           timer = setTimeout(() => reload(`${path.basename(dir)}/${String(file).replace(/\\/g, '/')} changed`), 300);
         });
       } catch (e) { console.log(`not watching ${dir}: ${e.message}`); }
     }
+  };
+  watchAddons(g.dirs);
+  if (opts.watch !== false) {
     // Addon Mockery Forever itself: a changed page makes open pages reload (pageStamp), a changed fake-game
     // Lua file (preview.lua, generic\, the test folder's mocks) restarts the game.
     let selfTimer = null;
@@ -353,10 +525,30 @@ function live(opts) {
     art: { tpl: art.templateArt(), screen: art.screenArt(), frame: art.frameArt(), real: art.available(), fonts: Object.fromEntries(art.fonts().map(n => [n, `/font/${n}.ttf`])) } };
   // The background is read per page load, so picking another one shows on the next reload.
   data.mcp = { script: path.join(__dirname, 'mcp.js').replace(/\\/g, '/') };
-  const pageData = () => ({ ...data, pageStamp, art: { ...data.art, bg: art.background(true), bgs: art.backgrounds(), bgId: art.backgroundChoice() } });
+  const editorList = findEditors();
+  const pageData = () => ({ ...data, pageStamp, editors: { list: editorList.map(e => ({ id: e.id, name: e.name })), current: (editorList.find(e => e.id === readSettings().editor) || editorList[0]).id }, art: { ...data.art, bg: art.background(true), bgs: art.backgrounds(), bgId: art.backgroundChoice() } });
+  // Remote mode (--remote): everything needs the secret key, given once in the link (?key=...)
+  // and then kept in a cookie. Meant for opening the page on your phone through a tunnel.
+  const KEY = opts.remote ? require('crypto').randomBytes(18).toString('base64url') : null;
   const server = http.createServer((req, res) => {
     const send = (code, type, body) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
+    if (KEY) {
+      const u = new URL(req.url, 'http://x');
+      const cookie = /(?:^|;\s*)amkey=([^;]+)/.exec(req.headers.cookie || '');
+      if (u.searchParams.get('key') === KEY) {
+        u.searchParams.delete('key');
+        res.writeHead(302, { 'Set-Cookie': `amkey=${KEY}; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400`, Location: u.pathname + (u.search || ''), 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+      if (!cookie || cookie[1] !== KEY) return send(401, 'text/plain; charset=utf-8', 'Addon Mockery Forever is locked. Open the link with its key (it was printed when the remote mode started).');
+    }
     if (req.method === 'GET' && (req.url === '/' || req.url.startsWith('/?'))) return send(200, 'text/html; charset=utf-8', page(pageData()));
+    // The addons you could load (the page's Addons list), the loaded ones marked.
+    if (req.method === 'GET' && req.url === '/addons') {
+      const loaded = new Set(g.dirs.map(d => { try { return fs.realpathSync(d).toLowerCase(); } catch (e) { return d.toLowerCase(); } }));
+      const list = allAddons(g.dirs).map(a => { let r = a.dir; try { r = fs.realpathSync(a.dir).toLowerCase(); } catch (e) {} return { ...a, loaded: loaded.has(r) }; });
+      return send(200, 'application/json', JSON.stringify(list));
+    }
     // One of your Forever screenshots, as the fake screen's background (only files in that folder).
     const shot = req.method === 'GET' && /^\/bgshot\/([^/]+)$/.exec(req.url);
     if (shot) {
@@ -435,6 +627,50 @@ function live(opts) {
         console.log('screenshot: ' + file);
         return send(200, 'application/json', JSON.stringify({ file }));
       }
+      // Open a file of the loaded addons (an error's file:line) or an addon's folder in your editor.
+      if (req.url === '/open') {
+        const editors = findEditors();
+        const pick = editors.find(e => e.id === readSettings().editor) || editors[0];
+        const roots = g.dirs.map(d => { try { return fs.realpathSync(d); } catch (e) { return d; } });
+        if (a.folder) { openInEditor(pick.exe ? pick : null, roots[0] || g.dirs[0], 0); return send(200, 'application/json', '{"ok":true}'); }
+        // Error labels look like "Source/x.lua", "Bagnon/../BagBrother/core/core.lua" or "...ther/core/core.lua".
+        const rel = String(a.file || '').replace(/^\.\.\./, '').replace(/\\/g, '/');
+        let found = null;
+        for (const r of roots) {
+          for (const base of [r, path.dirname(r)]) {
+            const p = path.resolve(base, rel);
+            if (fs.existsSync(p) && roots.some(x => p.toLowerCase().startsWith(path.dirname(x).toLowerCase()))) { found = p; break; }
+          }
+          if (found) break;
+        }
+        if (!found) {
+          // A shortened path: find a file of the loaded addons that ends with it.
+          const tail = rel.replace(/^[^/]*\//, '');
+          const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { const r = walk(p); if (r) return r; } else if (p.replace(/\\/g, '/').toLowerCase().endsWith(tail.toLowerCase())) return p; } return null; };
+          for (const r of roots) { try { found = walk(r); } catch (e) {} if (found) break; }
+        }
+        if (!found) return send(404, 'application/json', JSON.stringify({ error: 'file not found: ' + rel }));
+        openInEditor(pick.exe ? pick : null, found, Number(a.line) || 1);
+        return send(200, 'application/json', JSON.stringify({ ok: true, file: found, editor: pick.name }));
+      }
+      if (req.url === '/editor') { const s = readSettings(); s.editor = a.id; writeSettings(s); return send(200, 'application/json', '{"ok":true}'); }
+      // Load other addons (the page's Addons list): only folders from that list, then like /reload.
+      if (req.url === '/load') {
+        const known = allAddons(g.dirs);
+        const dirs = (a.dirs || []).map(d => known.find(k => k.dir === d)).filter(Boolean).map(k => k.dir);
+        if (!dirs.length) return send(400, 'application/json', '{"error":"pick at least one addon"}');
+        const before = { addons: opts.addons, addon: opts.addon, test: opts.test };
+        opts.addons = dirs; delete opts.addon; delete opts.test;
+        try { start(); } catch (e) { Object.assign(opts, before); start(); return send(400, 'application/json', JSON.stringify({ error: e.message })); }
+        art.addons = new Map(g.dirs.map(d => { let r = d; try { r = fs.realpathSync(d); } catch (e) {} return [path.basename(d).toLowerCase(), r]; }));
+        art.keys.clear();
+        watchAddons(g.dirs);
+        reloads++; lastChange = 'loaded ' + dirs.map(d => path.basename(d)).join(', ');
+        data.title = g.title; data.version = g.version; data.logo = g.logo; data.events = g.config.liveEvents || [];
+        pageStamp = Date.now();
+        note(`Loaded ${dirs.map(d => path.basename(d)).join(', ')}`);
+        return send(200, 'application/json', JSON.stringify({ ok: true, pageStamp }));
+      }
       // Pick the fake screen's background (see gameart.js backgrounds()); open pages reload.
       if (req.url === '/bg') {
         if (a.id !== 'plain' && !art.backgrounds().some(b => b.id === a.id)) return send(400, 'application/json', '{"error":"unknown background"}');
@@ -471,8 +707,42 @@ function live(opts) {
   server.on('listening', () => {
     const url = `http://127.0.0.1:${port}/`;
     console.log(`${g.title} ${g.version} is running: ${url}  (Ctrl+C stops it)`);
-    if (opts.open) openPage(url);
+    if (KEY) {
+      console.log(`Remote mode: open ${url}?key=${KEY} (the key is needed everywhere, this PC too)`);
+      startTunnel(port);
+    }
+    if (opts.open) openPage(KEY ? `${url}?key=${KEY}` : url);
   });
+  // Remote mode: a Cloudflare quick tunnel (cloudflared, if it's in tools\ or on the PATH) gives a
+  // public https link to this page without any port forwarding. The key still guards it.
+  let tunnel = null;
+  const startTunnel = async p => {
+    const local = path.join(HOME, 'tools', 'cloudflared.exe');
+    // First time: fetch Cloudflare's own cloudflared (from its GitHub releases) into tools\.
+    if (!fs.existsSync(local) && process.platform === 'win32') {
+      try {
+        console.log('Getting cloudflared for the phone link (once, about 60 MB, from github.com/cloudflare/cloudflared)...');
+        const r = await fetch('https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe');
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (buf.length < 1e6 || buf.toString('latin1', 0, 2) !== 'MZ') throw new Error('that was not a program');
+        fs.mkdirSync(path.dirname(local), { recursive: true });
+        fs.writeFileSync(local, buf);
+      } catch (e) { console.log(`Could not get cloudflared (${e.message}); trying one on the PATH.`); }
+    }
+    const exe = fs.existsSync(local) ? local : 'cloudflared';
+    try {
+      tunnel = require('child_process').spawn(exe, ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${p}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) { console.log('No tunnel (cloudflared not found): the key link works on this PC only.'); return; }
+    let said = false;
+    const look = d => {
+      const m = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i.exec(String(d));
+      if (m && !said) { said = true; console.log(`Phone link: ${m[0]}/?key=${KEY}`); note(`Phone link ready (see the terminal)`); }
+    };
+    tunnel.stdout.on('data', look); tunnel.stderr.on('data', look);
+    tunnel.on('error', () => console.log('No tunnel (cloudflared not found): the key link works on this PC only.'));
+    tunnel.on('exit', code => { if (!closing) console.log(`The tunnel stopped (${code}).`); tunnel = null; });
+  };
   tryListen();
 
   // Always let go of the port: Ctrl+C, being stopped, the window closing, or the launcher that
@@ -482,6 +752,7 @@ function live(opts) {
     if (closing) return;
     closing = true;
     console.log(`stopping (${why}), freeing port ${port}`);
+    if (tunnel) { try { tunnel.kill(); } catch (e) {} }
     server.close();
     if (server.closeAllConnections) server.closeAllConnections();
     setTimeout(() => process.exit(code), 300).unref();
@@ -538,7 +809,7 @@ function linkAddon(from, copy) {
   return dest;
 }
 
-module.exports = { run, live, boot, listAddons, linkAddon, findAddon, ADDONS };
+module.exports = { run, live, boot, listAddons, allAddons, linkAddon, findAddon, ADDONS };
 
 // Command line:
 //   addonmock list                          the addons in the Addons folder
@@ -555,6 +826,7 @@ module.exports = { run, live, boot, listAddons, linkAddon, findAddon, ADDONS };
 //   --parent <pid>   live: stop (and free the port) when that process is gone (the launcher passes its own)
 //   --strict-port    live: fail if the port is taken instead of using the next free one
 //   --no-art         don't use the game's own art and fonts from your install (plain look)
+//   --remote         live, locked with a secret key, plus a Cloudflare quick tunnel for a phone link
 function parseArgs(argv) {
   const opts = { folders: [], chat: false, live: false, port: 8766, out: undefined, watch: true, open: false, copy: false };
   for (let i = 0; i < argv.length; i++) {
@@ -564,6 +836,7 @@ function parseArgs(argv) {
     else if (a === '--chat') opts.chat = true;
     else if (a === '--no-watch') opts.watch = false;
     else if (a === '--no-art') opts.art = false;
+    else if (a === '--remote') { opts.remote = true; opts.live = true; }
     else if (a === '--open') opts.open = true;
     else if (a === '--copy') opts.copy = true;
     else if (a === '--live') { opts.live = true; if (/^\d+$/.test(argv[i + 1] || '')) opts.port = Number(argv[++i]); }
@@ -618,7 +891,7 @@ if (require.main === module) {
   let where;
   try { where = { addons: opts.folders.map(findAddon), test: opts.test && path.resolve(opts.test) }; }
   catch (e) { console.log(e.message); process.exit(2); }
-  if (opts.live) live({ ...where, port: opts.port, watch: opts.watch, open: opts.open, parent: opts.parent, strictPort: opts.strictPort, art: opts.art });
+  if (opts.live) live({ ...where, port: opts.port, watch: opts.watch, open: opts.open, parent: opts.parent, strictPort: opts.strictPort, art: opts.art, remote: opts.remote });
   else {
     const result = run({ ...where, out: opts.out && path.resolve(opts.out), chat: opts.chat || !!process.env.SHOW_CHAT, art: opts.art });
     process.exitCode = result.problems.length ? 1 : 0;

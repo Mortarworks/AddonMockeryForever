@@ -15,7 +15,8 @@ const path = require('path');
 const HOME = path.join(__dirname, '..');
 const CACHE = path.join(HOME, 'gameart');
 const ATLAS_DB = 897470, ATLAS_MEMBER_DB = 897532; // file ids of UiTextureAtlas / UiTextureAtlasMember
-const LOADING_DB = 1266541; // LoadingScreens: field 4 = the 16:9 picture's file id
+const LOADING_DB = 1266541;
+const GLOBALSTRINGS_DB = 1394440; // GlobalStrings: BaseTag, TagText, Flags // LoadingScreens: field 4 = the 16:9 picture's file id
 // Fonts the page uses: the default UI font and the numbers / chat font.
 const FONTS = { friz: 'FRIZQT__.TTF', arialn: 'ARIALN.TTF' };
 
@@ -245,6 +246,25 @@ class GameArt {
       for (let c = 32; c < 256; c++) out.push(Math.round(adv(glyph(c)) * 10000) / 10000);
       return out;
     } catch (e) { return null; }
+  }
+  // Blizzard's global strings (ITEM_CLASSES_ALLOWED = "Classes: %s"...), from the game's
+  // GlobalStrings table, as Lua that sets the ones the fake game doesn't have yet. Cached per build.
+  globalStringsLua() {
+    if (!this.open()) return '';
+    const file = path.join(this.dir(), 'globalstrings.lua');
+    try {
+      if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8');
+      const t = require('./db2.js').read(this.casc.byId(GLOBALSTRINGS_DB));
+      const q = s => '"' + s.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/[\x00-\x1f]/g, c => '\\' + String(c.charCodeAt(0)).padStart(3, '0')) + '"';
+      const lines = [];
+      for (const r of t.records) {
+        const k = t.string(r, 0), v = t.string(r, 1);
+        if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) lines.push(`[${q(k)}]=${q(v)},`);
+      }
+      const lua = `-- Blizzard's global strings from this install (${this.build}); made by Addon Mockery Forever.\nlocal S = {\n${lines.join('\n')}\n}\nfor k, v in pairs(S) do if rawget(_G, k) == nil then rawset(_G, k, v) end end\nMOCK_GLOBALSTRINGS = ${lines.length}\n`;
+      fs.writeFileSync(file, lua);
+      return lua;
+    } catch (e) { return ''; }
   }
   // Lua for the fake game: MOCK_FONT_WIDTHS = { friz = {[32] = 0.25, ...}, arialn = {...} }.
   fontWidthsLua() {

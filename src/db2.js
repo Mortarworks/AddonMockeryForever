@@ -49,7 +49,13 @@ function read(buf) {
   const out = [];
   const hasOffsetMap = (h.flags & 1) !== 0, hasIdList = (h.flags & 4) !== 0;
   if (hasOffsetMap) throw new Error('offset-map DB2 tables are not supported');
+  // String offsets are counted from where the strings would start after ALL records of the file
+  // (every section's, encrypted ones too), so a section with fewer records than the file is off by
+  // the difference; later sections also come after the earlier sections' strings.
+  let earlierStrings = 0;
   for (const s of sections) {
+    const shift = (h.records - s.records) * h.recordSize - earlierStrings;
+    earlierStrings += s.stringSize;
     if (s.tactKey !== 0n) continue; // encrypted section
     const recStart = s.fileOffset;
     let p = recStart + s.records * h.recordSize + s.stringSize;
@@ -83,7 +89,7 @@ function read(buf) {
       });
       const id = hasIdList ? ids[r] : values[h.idIndex];
       info.forEach((f, fi) => { if (f.type === 2) values[fi] = f.common.has(id) ? f.common.get(id) : f.v1; });
-      out.push({ id, values, rel: rel.get(r), base, info });
+      out.push({ id, values, rel: rel.get(r), base, info, shift });
     }
     for (const [newId, from] of copies) {
       const src = out.find(x => x.id === from);
@@ -94,7 +100,7 @@ function read(buf) {
     header: h, info, records: out,
     // Inline strings: the field holds an offset from where that field sits in the record.
     string(rec, field) {
-      const f = info[field], at = rec.base + (f.bitOff >> 3) + rec.values[field];
+      const f = info[field], at = rec.base + (f.bitOff >> 3) + rec.values[field] - (rec.shift || 0);
       if (at <= 0 || at >= buf.length) return '';
       const end = buf.indexOf(0, at);
       return buf.toString('utf8', at, end < 0 ? buf.length : end);

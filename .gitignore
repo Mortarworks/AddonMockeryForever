@@ -16,6 +16,8 @@
 /apidocs/
 # The game's own art, fonts and atlas data, converted from YOUR install (Blizzard's: never commit or zip).
 /gameart/
+# Programs fetched on first use (cloudflared for the phone link).
+/tools/
 # Your own choices (like the fake screen's background).
 /settings.json
 # Your own addon -> test folder list (see addons.example.json).

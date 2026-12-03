@@ -97,7 +97,12 @@ class LauncherForm : Form {
         log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical;
         log.BackColor = Color.FromArgb(8, 9, 11); log.ForeColor = Color.FromArgb(216, 210, 196); log.Font = new Font("Consolas", 9f); log.BorderStyle = BorderStyle.FixedSingle;
 
-        Controls.AddRange(new Control[] { title, sub, list, startButton, openButton, addButton, folderButton, refreshButton, status, log });
+        // Free and open source: a link for anyone who wants to chip in.
+        var donate = new LinkLabel { Text = "\u2665 Support Addon Mockery", AutoSize = true, Location = new Point(368, 22), LinkColor = Gold, ActiveLinkColor = Color.White, VisitedLinkColor = Gold, Font = new Font("Georgia", 10f, FontStyle.Bold) };
+        donate.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        donate.LinkClicked += (s, e) => { try { Process.Start(new ProcessStartInfo("https://donorbox.org/generalwrex") { UseShellExecute = true }); } catch { } };
+        new ToolTip().SetToolTip(donate, "Addon Mockery Forever is free. If it saves you time, you can support it here.");
+        Controls.AddRange(new Control[] { title, sub, list, startButton, openButton, addButton, folderButton, refreshButton, status, log, donate });
         LoadList();
         FormClosing += (s, e) => Stop();
     }

@@ -159,10 +159,107 @@ end
 function strjoin(sep, ...) return table.concat({ ... }, sep) end
 strlower, strupper, strlen, strsub, strfind, strmatch, gsub, format = string.lower, string.upper, string.len, string.sub, string.find, string.match, string.gsub, string.format
 floor, ceil, abs, max, min, random, sqrt = math.floor, math.ceil, math.abs, math.max, math.min, math.random, math.sqrt
+-- The rest of WoW's Lua shortcuts (the game's Lua 5.1 has these as globals; trig is in degrees).
+strchar, strbyte, strrep, strrev, gmatch = string.char, string.byte, string.rep, string.reverse, string.gmatch
+function strconcat(...) local t = {} for i = 1, select("#", ...) do t[i] = tostring((select(i, ...))) end return table.concat(t) end
+function strlenutf8(s) local n = 0 for _ in tostring(s):gmatch("[^\128-\191]") do n = n + 1 end return n end
+function strcmputf8i(a, b) a, b = tostring(a):lower(), tostring(b):lower() return a < b and -1 or a > b and 1 or 0 end
+function tostringall(...) local t = {} for i = 1, select("#", ...) do t[i] = tostring((select(i, ...))) end return table.unpack(t, 1, select("#", ...)) end
+string.split, string.trim, string.join = function(s, sep, limit) return strsplit(sep, s, limit) end, strtrim, function(sep, ...) return strjoin(sep, ...) end
+getn = function(t) return #t end
+foreach = function(t, fn) for k, v in pairs(t) do local r = fn(k, v) if r ~= nil then return r end end end
+foreachi = function(t, fn) for i, v in ipairs(t) do local r = fn(i, v) if r ~= nil then return r end end end
+sort = table.sort
+mod, fmod, exp, log, pow = math.fmod, math.fmod, math.exp, math.log, function(a, b) return a ^ b end
+log10 = function(x) return math.log(x, 10) end
+frexp = math.frexp or function(x) if x == 0 then return 0, 0 end local e = math.floor(math.log(math.abs(x), 2)) + 1 return x / 2 ^ e, e end
+ldexp = math.ldexp or function(m, e) return m * 2 ^ e end
+local rad, deg = math.pi / 180, 180 / math.pi
+sin, cos, tan = function(d) return math.sin(d * rad) end, function(d) return math.cos(d * rad) end, function(d) return math.tan(d * rad) end
+asin, acos, atan = function(x) return math.asin(x) * deg end, function(x) return math.acos(x) * deg end, function(x) return math.atan(x) * deg end
+atan2 = function(y, x) return math.atan(y, x) * deg end
+PI = math.pi
+function debugstack() return "" end
+function debugprofilestop() return NOW * 1000 end
+bit = bit or {}
+bit.band = function(a, ...) a = math.floor(a) for _, b in ipairs({ ... }) do a = a & math.floor(b) end return a end
+bit.bor = function(a, ...) a = math.floor(a) for _, b in ipairs({ ... }) do a = a | math.floor(b) end return a end
+bit.bxor = function(a, ...) a = math.floor(a) for _, b in ipairs({ ... }) do a = a ~ math.floor(b) end return a end
+bit.bnot = function(a) return (~math.floor(a)) & 0xFFFFFFFF end
+bit.lshift = function(a, n) return (math.floor(a) << n) & 0xFFFFFFFF end
+bit.rshift = function(a, n) return (math.floor(a) & 0xFFFFFFFF) >> n end
+bit.arshift = function(a, n) a = math.floor(a) if a >= 0x80000000 then a = a - 0x100000000 end return a >> n end
+bit.mod = math.fmod
+bit.tobit = function(a) a = math.floor(a) & 0xFFFFFFFF if a >= 0x80000000 then a = a - 0x100000000 end return a end
 function Ambiguate(name) return (tostring(name):match("^[^%-]+")) end
 function CopyTable(t) local c = {} for k, v in pairs(t) do c[k] = type(v) == "table" and CopyTable(v) or v end return c end
 function tContains(t, v) for _, x in pairs(t) do if x == v then return true end end return false end
-function Mixin(o, ...) for i = 1, select("#", ...) do for k, v in pairs((select(i, ...))) do o[k] = v end end return o end
+function Mixin(o, ...) for i = 1, select("#", ...) do local m = select(i, ...) if type(m) == "table" then for k, v in pairs(m) do o[k] = v end end end return o end
+-- The game's secure-call helpers (the fake game has no taint, so they just call).
+securecallfunction = securecallfunction or function(fn, ...) return fn(...) end
+securecall = securecall or function(fn, ...) if type(fn) == "string" then fn = _G[fn] end return fn(...) end
+secureexecuterange = secureexecuterange or function(t, fn, ...) for k, v in pairs(t) do fn(k, v, ...) end end
+issecure = issecure or function() return false end
+issecurevariable = issecurevariable or function() return true, nil end
+forceinsecure = forceinsecure or function() end
+scrub = scrub or function(...) return ... end
+-- The game's Lua 5.1 lets a gsub replacement use "%" before any character ("%." means "."); the
+-- Lua here (5.3) errors on that, so it's turned into what 5.1 does.
+do
+  local gsub0 = string.gsub
+  -- "%%" stays a percent sign, "%<digit>" a capture, "%<other>" becomes that character, and a
+  -- "%" at the very end stays a "%".
+  local function fix(r)
+    return (gsub0(r, "%%(.?)", function(c)
+      if c == "" then return "%%" end
+      if c == "%" or c:match("%d") then return "%" .. c end
+      return c
+    end))
+  end
+  string.gsub = function(s, p, r, n) if type(r) == "string" and r:find("%", 1, true) then r = fix(r) end return gsub0(s, p, r, n) end
+  gsub = string.gsub
+end
+-- Lua 5.1 functions the game's Lua has.
+loadstring = loadstring or function(s, name) return load(s, name) end
+getfenv = getfenv or function() return _G end
+unpack = unpack or table.unpack
+-- Font objects (CreateFont): enough for addons that make and copy fonts.
+local FontMeta = { __index = {} }
+local FontMethods = FontMeta.__index
+function FontMethods:SetFont(file, size, flags) self._file, self._size, self._flags = file, size, flags return true end
+function FontMethods:GetFont() return self._file or "Fonts\\FRIZQT__.TTF", self._size or 12, self._flags or "" end
+function FontMethods:SetFontObject(f) if type(f) == "table" and f.GetFont then self:SetFont(f:GetFont()) end end
+function FontMethods:CopyFontObject(f) self:SetFontObject(type(f) == "string" and _G[f] or f) end
+function FontMethods:SetTextColor(r, g, b, a) self._color = { r, g, b, a } end
+function FontMethods:GetTextColor() local c = self._color or { 1, 1, 1, 1 } return c[1], c[2], c[3], c[4] end
+function FontMethods:SetShadowColor() end
+function FontMethods:GetShadowColor() return 0, 0, 0, 1 end
+function FontMethods:SetShadowOffset() end
+function FontMethods:GetShadowOffset() return 1, -1 end
+function FontMethods:SetJustifyH(j) self._justify = j end
+function FontMethods:SetJustifyV(j) self._justifyV = j end
+function FontMethods:SetSpacing() end
+function FontMethods:GetName() return self._name end
+function FontMethods:GetObjectType() return "Font" end
+function FontMethods:IsObjectType(t) return t == "Font" end
+function CreateFont(name) local f = setmetatable({ _name = name }, FontMeta) if name then _G[name] = f end return f end
+for _, n in ipairs({ "GameFontNormal", "GameFontNormalSmall", "GameFontNormalLarge", "GameFontNormalHuge", "GameFontHighlight",
+  "GameFontHighlightSmall", "GameFontHighlightLarge", "GameFontDisable", "GameFontDisableSmall", "GameFontGreen", "GameFontRed",
+  "NumberFontNormal", "NumberFontNormalSmall", "ChatFontNormal", "SystemFont_Small", "GameTooltipText", "GameTooltipHeaderText" }) do
+  if rawget(_G, n) == nil then local f = CreateFont(n) f:SetFont(n:find("Number") or n:find("Chat") and "Fonts\\ARIALN.TTF" or "Fonts\\FRIZQT__.TTF", n:find("Small") and 10 or n:find("Large") and 16 or n:find("Huge") and 20 or 12) end
+end
+-- EventRegistry (Blizzard's callback hub): a fallback for when Blizzard's own (from its UI code)
+-- isn't there; callbacks registered and fired by name.
+EventRegistry = EventRegistry or {}
+do
+  local cbs = {}
+  function EventRegistry:RegisterCallback(event, fn, owner, ...) cbs[event] = cbs[event] or {} cbs[event][owner or fn] = { fn, owner, ... } return owner or fn end
+  function EventRegistry:UnregisterCallback(event, owner) if cbs[event] then cbs[event][owner] = nil end end
+  function EventRegistry:TriggerEvent(event, ...) for _, c in pairs(cbs[event] or {}) do if c[2] ~= nil then c[1](c[2], ...) else c[1](event, ...) end end end
+  function EventRegistry:RegisterFrameEventAndCallback(event, fn, owner, ...) return self:RegisterCallback(event, fn, owner, ...) end
+  function EventRegistry:UnregisterFrameEventAndCallback(event, owner) self:UnregisterCallback(event, owner) end
+end
+function GetMacroIndexByName() return 0 end
 function CreateFromMixins(...) return Mixin({}, ...) end
 function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a, GetRGB = function() return r, g, b end, WrapTextInColorCode = function(_, t) return t end } end
 -- Enums: the real values from Forever's API docs (MOCK_API); an enum or value they don't have
@@ -202,7 +299,21 @@ Minimap = CreateFrame("Frame", "Minimap", UIParent)
 -- buttons addons put around its edge sit on the ring. The page draws the map itself, not this frame.
 Minimap:SetSize(168, 168); Minimap:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -34, -42)
 Minimap._screenpart = true
-GameFontNormal, GameFontHighlight, GameFontHighlightSmall, GameFontNormalSmall, GameFontDisable = {}, {}, {}, {}, {}
+-- Blizzard frames libraries look at (Poncho reads their method tables), hidden.
+local function Hidden(kind, name, parent) local f = CreateFrame(kind, name, parent or UIParent) f:Hide() return f end
+ChatFrame1EditBox = rawget(_G, "ChatFrame1EditBox") or Hidden("EditBox", "ChatFrame1EditBox")
+ChatFrameChannelButton = rawget(_G, "ChatFrameChannelButton") or Hidden("Button", "ChatFrameChannelButton")
+AddonList = rawget(_G, "AddonList") or Hidden("Frame", "AddonList")
+AddonList.ForceLoad = rawget(AddonList, "ForceLoad") or Hidden("CheckButton", "AddonListForceLoad", AddonList)
+-- The game's other tooltips (item links, shopping comparisons), made like GameTooltip.
+for _, n in ipairs({ "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2", "EmbeddedItemTooltip" }) do
+  if rawget(_G, n) == nil then
+    local t = CreateFrame("GameTooltip", n, UIParent) t:Hide()
+    for _, m in ipairs({ "SetOwner", "AddLine", "AddDoubleLine", "GetItem", "SetHyperlink", "SetBagItem", "SetInventoryItem", "ClearLines", "NumLines", "SetItemByID", "SetSpellByID", "SetUnit", "GetSpell", "GetUnit" }) do
+      if rawget(t, m) == nil and rawget(GameTooltip, m) then t[m] = GameTooltip[m] end
+    end
+  end
+end
 
 -- Events: every frame that registered one hears it. The game's own windows open and close with
 -- their events, like in game.

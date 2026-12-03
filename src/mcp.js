@@ -154,7 +154,7 @@ async function handle(line) {
   try { m = JSON.parse(line); } catch (e) { return; }
   const reply = result => send({ jsonrpc: '2.0', id: m.id, result });
   if (m.method === 'initialize') return reply({ protocolVersion: m.params && m.params.protocolVersion || '2025-06-18', capabilities: { tools: {} },
-    serverInfo: { name: 'addon-mockery', version: '0.2.0' },
+    serverInfo: { name: 'addon-mockery', version: '0.3.0' },
     instructions: GUIDE_SHORT });
   if (m.method === 'tools/list') return reply({ tools: TOOLS });
   if (m.method === 'tools/call') {

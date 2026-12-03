@@ -94,13 +94,36 @@ end
 -- nil, like in game (so "if C_X.Thing then" checks come out right, and calling it errors like it
 -- would there). A namespace Forever doesn't have at all is already flagged; its functions keep
 -- the addon going.
+-- Inside a group Forever doesn't have, a field might be a function, a table of constants or a
+-- value; the stand-in works as all of them: calling it is noted and answers nothing, indexing it
+-- gives more stand-ins, and comparing, adding or joining it with text doesn't stop the addon.
+local Hybrid
+local function HybridMeta(path, entry, how)
+  local call = StandInFor(path, entry, how)
+  return {
+    __call = function(_, ...) return call(...) end,
+    __index = function(t, k)
+      if type(k) ~= "string" then return nil end
+      local h = Hybrid(path .. "." .. k)
+      rawset(t, k, h)
+      return h
+    end,
+    __tostring = function() return "" end, __concat = function(a, b) return (type(a) == "table" and "" or tostring(a)) .. (type(b) == "table" and "" or tostring(b)) end,
+    __lt = function() return false end, __le = function() return true end, __len = function() return 0 end,
+    __add = function() return 0 end, __sub = function() return 0 end, __mul = function() return 0 end, __div = function() return 0 end,
+    __unm = function() return 0 end, __mod = function() return 0 end,
+  }
+end
+Hybrid = function(path) local entry, how = Lookup(path) return setmetatable({}, HybridMeta(path, entry, how)) end
+
 local function StubTable(path, documented)
   return setmetatable({}, {
     __index = function(t, k)
       if type(k) ~= "string" then return nil end
       local entry, how = Lookup(path .. "." .. k)
       if how == "unknown" and documented then MOCK_LAST_UNKNOWN = path .. "." .. k; return nil end
-      local fn = StandInFor(path .. "." .. k, entry, how)
+      -- A documented function is a plain stand-in; anything else in an unknown group is a hybrid.
+      local fn = (how == "documented" or documented) and StandInFor(path .. "." .. k, entry, how) or Hybrid(path .. "." .. k)
       rawset(t, k, fn)
       return fn
     end,
@@ -204,19 +227,24 @@ end
 ---Every stand-in, one line each: "C_Item.CanBeRefunded|documented|returns canBeRefunded (bool)".
 function MockMissingLines()
   local out = {}
-  for _, name in ipairs(MOCK_MISSING_ORDER) do
+  for i, name in ipairs(MOCK_MISSING_ORDER) do
+    if i <= (MOCK_MISSING_SKIP or 0) then goto continue end
     local m = MOCK_MISSING[name]
     out[#out + 1] = name .. "|" .. m.how .. "|" .. (m.info or "")
+    ::continue::
   end
   return table.concat(out, "\n")
 end
 
 ---"Missing API (stubbed, N): C_Foo.Bar, SomeFunc" or nil (for the test run's summary).
 function MockMissingText()
-  if #MOCK_MISSING_ORDER == 0 then return nil end
   local names = {}
   for i, name in ipairs(MOCK_MISSING_ORDER) do
-    names[i] = MOCK_MISSING[name].how == "unknown" and (name .. " (not in Forever's API)") or name
+    -- The first MOCK_MISSING_SKIP came from Blizzard's own UI code loading, not the addon.
+    if i > (MOCK_MISSING_SKIP or 0) then
+      names[#names + 1] = MOCK_MISSING[name].how == "unknown" and (name .. " (not in Forever's API)") or name
+    end
   end
-  return "Missing API (stubbed, " .. #MOCK_MISSING_ORDER .. "): " .. table.concat(names, ", ")
+  if #names == 0 then return nil end
+  return "Missing API (stubbed, " .. #names .. "): " .. table.concat(names, ", ")
 end
