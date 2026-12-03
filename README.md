@@ -11,8 +11,9 @@ fengari) in Node.js. It loads an addon from its `.toc` and then does one of thre
   open sees every step.
 
 It knows **Forever's real API**: Blizzard's own API documentation and UI code for the installed game
-version, downloaded on first use and kept up to date (see "Forever's API" below). The look is our
-own drawing in a classic WoW style, not the game's art. Forever only: its API, bag and bank layout,
+version, downloaded on first use and kept up to date (see "Forever's API" below). With WoW Forever
+installed it also uses **the game's own art and fonts**, read from your install (see "Game art"
+below); without one it keeps a plain classic WoW look. Forever only: its API, bag and bank layout,
 level 60.
 
 **Needs:** Node.js. Nothing else: Lua comes with it (`src\node_modules`), and everything downloaded
@@ -97,13 +98,34 @@ Only changed files are downloaded, and the game reloads with them. By hand:
 The docs live in `apidocs\` (about 27 MB, Blizzard's text: downloaded on each PC, never in git).
 `apidocs\forever-api.lua` is the lookup built from them.
 
+## Game art
+
+If WoW Forever is installed, the fake game shows the real art and fonts, taken from **your own
+install** while it runs. Nothing to set up and no game needed. The app ships only code: none of
+Blizzard's art is in it.
+
+- **What:** textures an addon sets (by path like `Interface\Buttons\UI-Panel-Button-Up` or by file
+  id), `SetAtlas` atlases (from the game's UiTextureAtlas tables), `SetTexCoord` pieces, vertex
+  colors, `SetBackdrop` edges and backgrounds, icons, and the standard templates (panel buttons,
+  close buttons, check boxes, input boxes). Text uses the game's Friz Quadrata, and Arial Narrow for
+  number and chat fonts.
+- **Your addon's own art** (`Interface\AddOns\<YourAddon>\...`, `.tga`, `.blp` or `.png`) is read
+  from the addon's folder, fresh every time, so a new picture shows after a save.
+- **How:** the app reads the game's storage in the install's `Data` folder (`src\casc.js`), turns
+  BLP textures into PNG (`src\blp.js`) and caches them in `gameart\<build>\` (not in git, never in a
+  release). If reading the storage fails, it falls back to a folder made in game with the console
+  command `ExportInterfaceFiles art` (`_forever_\BlizzardInterfaceArt`).
+- **No install, or `--no-art`:** the plain look, as before. Saved scene pages carry their pictures
+  inside, so they still look right on a PC without the game.
+
 ## Command line
 
     node src\addonmock.js list                           the addons in Addons
     node src\addonmock.js link <addon folder> [--copy]   put one in Addons (a junction, or a copy)
     node src\addonmock.js update-docs                    Forever's API docs: fetch what changed
-    node src\addonmock.js <addon...> [--test folder] [--out page.html] [--chat] [--live [port]] [--open] [--no-watch]
+    node src\addonmock.js <addon...> [--test folder] [--out page.html] [--chat] [--live [port]] [--open] [--no-watch] [--no-art]
 
+- **`--no-art`:** don't use the game's art and fonts from your install (the plain look).
 - **Addons by name** (from `Addons`) or by path.
   - Several load together in the generic fake game, each with its own namespace and
     `ADDON_LOADED`.
@@ -143,8 +165,9 @@ The docs live in `apidocs\` (about 27 MB, Blizzard's text: downloaded on each PC
   - **Screenshot** (📷 on the bar): saves exactly what's in view, zoom included, as a 1920x1080 PNG
     (twice that when zoomed in a lot). Live: into `screenshots\`. Scene pages: the browser
     downloads it.
-  - **Icons** come through the live server and are cached in `icons\` (each fetched from Wowhead's
-    icon CDN once, then offline). Every copy keeps its own cache. Both folders stay out of git.
+  - **Icons and art** come through the live server (`/icon/<name>.jpg`, `/tex/<key>.png`,
+    `/font/<name>.ttf`). Icons come from your install when it has them, else from Wowhead's icon
+    CDN once (cached in `icons\`). Every copy keeps its own caches, and they all stay out of git.
   - **Zoom** (live and scene pages): the mouse wheel zooms where you point; drag an empty spot to
     move around (a drag never clicks). The bar above the screen has −, +, **Fit windows** (zooms
     to the addon's windows) and **Whole screen**. The zoom stays as the screen redraws and between
@@ -211,7 +234,7 @@ What you use sits at the top; the source is in `src\`. It's its own local git re
 
 - `Addons\` (links to real addons) and `addons.json` (yours);
 - the built exe, `launcher-last.txt` and preview pages;
-- `apidocs\`, `icons\` and `screenshots\`;
+- `apidocs\`, `gameart\`, `icons\` and `screenshots\` (Blizzard's text and art, made on each PC);
 - `addonmock-live.log`.
 
 The files:
@@ -221,6 +244,9 @@ The files:
 - `README.md`: this file.
 - `src\addonmock.js`: the runner, live server and CLI.
 - `src\apidocs.js`: Forever's API docs and UI code (download, updates, the lookup, the game build).
+- `src\gameart.js`: the game's art and fonts from your install (textures, atlases, fonts, the cache).
+- `src\casc.js`: reads files from the install's game storage; `src\blp.js`: BLP and TGA to PNG;
+  `src\db2.js`: reads the game's DB2 tables (the atlas data).
 - `src\mcp.js`: the MCP server.
 - `src\preview.lua`: Snap, ShownWindows, Problem, the Live* calls and LiveText.
 - `src\preview-template.html`: the page (scenes, or live).

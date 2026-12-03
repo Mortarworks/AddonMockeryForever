@@ -97,7 +97,7 @@ const MANY = NAME.split(' + ');
 document.title = MANY.length > 1 ? `${MANY.length} addons: Addon Mockery Forever` : `${NAME} UI Preview`;
 document.getElementById('title').textContent = MANY.length > 1 ? `${MANY.length} addons` : `${NAME} UI Preview`;
 if (MANY.length > 1) document.getElementById('title').title = MANY.join(', ');
-document.getElementById('sub').textContent = `Version ${DATA.version}. Drawn from what the fake game recorded: windows at the size, spot, colors and text the code asked for, in a WoW-like style (not the game's real art). Game windows are faint outlines. Item icons come from Wowhead's icon CDN (needs internet). Hover anything for details.`;
+document.getElementById('sub').textContent = `Version ${DATA.version}. Drawn from what the fake game recorded: windows at the size, spot, colors and text the code asked for, ${DATA.art && DATA.art.real ? "with the game's own art and fonts from your WoW Forever install" : "in a WoW-like style (no WoW Forever install found, so not the game's real art)"}. Game windows are faint outlines. Hover anything for details.`;
 const rgb = (c, a) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a ?? (c[3] ?? 1)})`;
 // Icons: live pages get them through the server (cached on disk in AddonMockeryForever\icons, and same
 // origin so screenshots can include them); a scene page loads them from Wowhead's icon CDN.
@@ -110,7 +110,7 @@ const ICON = tex => {
 };
 function Font(f) {
   const n = f.font || 'GameFontNormal';
-  const size = /Huge/.test(n) ? 20 : /Large/.test(n) ? 16 : /Small|Tiny/.test(n) ? 10 : 12;
+  const size = f.fsize || (/Huge/.test(n) ? 20 : /Large/.test(n) ? 16 : /Small|Tiny/.test(n) ? 10 : 12);
   let color = /Highlight/.test(n) ? '#ffffff' : /Disable/.test(n) ? '#808080' : /Number/.test(n) ? '#ffffff' : '#ffd100';
   if (f.tcolor) color = rgb(f.tcolor, 1);
   if (f.pdisabled) color = '#808080';
@@ -137,7 +137,7 @@ function Text(svg, f, x, y, anchor, width) {
   lines.forEach((ln, i) => {
     if (!ln.length) return;
     const row = S('text', { x, y: top + i * (size + 3), 'font-size': size, 'text-anchor': anchor,
-      'font-family': '"Friz Quadrata TT", "Friz Quadrata", Georgia, serif', style: 'paint-order:stroke;stroke:#000;stroke-width:2.5px;stroke-linejoin:round' });
+      'font-family': FontFamily(f), style: 'paint-order:stroke;stroke:#000;stroke-width:2.5px;stroke-linejoin:round' });
     ln.forEach(([w, c]) => { const ts = S('tspan', { fill: c }); ts.textContent = w; row.append(ts); });
     el.append(row);
   });
@@ -154,6 +154,95 @@ const DEFS = `
   <radialGradient id="ring" cx=".5" cy=".5" r=".5"><stop offset=".8" stop-color="#1b1510"/><stop offset="1" stop-color="#000"/></radialGradient>
   <filter id="gray"><feColorMatrix type="saturate" values="0"/></filter>
   <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity=".7"/></filter>`;
+// ---- The real game art (from the player's own WoW Forever install; null without one) ----
+// Live pages fetch /tex/<key>.png from the server; a saved scene page carries them as data: URLs.
+const ART = DATA.art || null;
+const ArtUrl = key => !ART || !key ? null : (ART.images && ART.images[key]) || (DATA.live ? `/tex/${key}.png` : null);
+if (ART && ART.fonts) {
+  const css = Object.entries(ART.fonts).map(([n, url]) => `@font-face { font-family:"WoW ${n}"; src:url("${url}"); }`).join('\n');
+  document.head.append($('style', {}, css));
+}
+const FONT_FRIZ = '"Friz Quadrata TT", "Friz Quadrata", Georgia, serif';
+const FontFamily = f => {
+  const n = String(f.fontfile || f.font || '');
+  if (ART && ART.fonts && ART.fonts.arialn && /ARIALN|Number|Chat/i.test(n)) return '"WoW arialn", "Arial Narrow", Arial, sans-serif';
+  if (ART && ART.fonts && ART.fonts.friz) return '"WoW friz", ' + FONT_FRIZ;
+  return FONT_FRIZ;
+};
+let ART_DEFS = null, ART_N = 0;
+// A filter that multiplies a picture's colors (vertex color / backdrop color), like the game does.
+const Tint = c => {
+  if (!c || !ART_DEFS || (c[0] === 1 && c[1] === 1 && c[2] === 1)) return null;
+  const id = 'tint' + (++ART_N);
+  const f = S('filter', { id, 'color-interpolation-filters': 'sRGB' });
+  f.append(S('feColorMatrix', { type: 'matrix', values: `${c[0]} 0 0 0 0  0 ${c[1]} 0 0 0  0 0 ${c[2]} 0 0  0 0 0 1 0` }));
+  ART_DEFS.append(f);
+  return `url(#${id})`;
+};
+// A piece of a texture: tc = [left, right, top, bottom] in 0..1 (may be flipped), stretched to b.
+function ArtImg(key, b, tc, extra = {}) {
+  const href = ArtUrl(key);
+  if (!href || b.width <= 0 || b.height <= 0) return null;
+  const [l, r, t, bt] = tc || [0, 1, 0, 1];
+  const g = S('g', extra);
+  const inner = S('svg', { x: 0, y: 0, width: b.width, height: b.height, viewBox: `${Math.min(l, r)} ${Math.min(t, bt)} ${Math.abs(r - l) || 1} ${Math.abs(bt - t) || 1}`, preserveAspectRatio: 'none', overflow: 'hidden' });
+  inner.append(S('image', { x: 0, y: 0, width: 1, height: 1, href, preserveAspectRatio: 'none' }));
+  const sx = r < l ? -1 : 1, sy = bt < t ? -1 : 1;
+  g.setAttribute('transform', `translate(${b.x + (sx < 0 ? b.width : 0)} ${b.y + (sy < 0 ? b.height : 0)}) scale(${sx} ${sy})` + (extra.transform ? ' ' + extra.transform : ''));
+  g.append(inner);
+  return g;
+}
+// A texture tiled over b (backdrop backgrounds), size = one tile.
+function ArtTile(key, b, size, filter) {
+  const href = ArtUrl(key);
+  if (!href || !ART_DEFS) return null;
+  const id = 'tile' + (++ART_N);
+  const p = S('pattern', { id, patternUnits: 'userSpaceOnUse', x: b.x, y: b.y, width: size, height: size });
+  p.append(S('image', { x: 0, y: 0, width: size, height: size, href, preserveAspectRatio: 'none' }));
+  ART_DEFS.append(p);
+  const rect = S('rect', { ...b, fill: `url(#${id})` });
+  if (filter) rect.setAttribute('filter', filter);
+  return rect;
+}
+// SetBackdrop with the game's own edge and background files.
+function ArtBackdrop(f, b) {
+  const bd = f.bd, g = S('g');
+  const ins = bd.insets || {}, li = ins.left || 0, ri = ins.right || 0, ti = ins.top || 0, bi = ins.bottom || 0;
+  const inner = { x: b.x + li, y: b.y + ti, width: Math.max(0, b.width - li - ri), height: Math.max(0, b.height - ti - bi) };
+  if (bd.bgArt) {
+    const c = f.bdbg, filter = Tint(c);
+    const bg = bd.tile ? ArtTile(bd.bgArt, inner, bd.tileSize || 16, filter) : ArtImg(bd.bgArt, inner, null, filter ? { filter } : {});
+    if (bg) { if (c && c[3] !== undefined) bg.setAttribute('opacity', c[3]); g.append(bg); }
+  } else if (f.bdbg) g.append(S('rect', { ...inner, fill: rgb(f.bdbg) }));
+  if (bd.edgeArt) {
+    const e = Math.min(bd.edgeSize || 16, b.width / 2, b.height / 2), filter = Tint(f.bdedge);
+    const piece = i => [i / 8, (i + 1) / 8, 0, 1];
+    const eg = S('g', filter ? { filter } : {});
+    if (f.bdedge && f.bdedge[3] !== undefined) eg.setAttribute('opacity', f.bdedge[3]);
+    const midH = b.height - 2 * e, midW = b.width - 2 * e;
+    const put = el => el && eg.append(el);
+    put(ArtImg(bd.edgeArt, { x: b.x, y: b.y + e, width: e, height: midH }, piece(0)));
+    put(ArtImg(bd.edgeArt, { x: b.x + b.width - e, y: b.y + e, width: e, height: midH }, piece(1)));
+    // Top and bottom edges are stored turned on their side: draw them turned back.
+    for (const [i, y] of [[2, b.y], [3, b.y + b.height - e]]) {
+      const el = ArtImg(bd.edgeArt, { x: 0, y: 0, width: e, height: midW }, piece(i));
+      if (el) { const w = S('g', { transform: `matrix(0 1 -1 0 ${b.x + e + midW} ${y})` }); w.append(el); eg.append(w); }
+    }
+    put(ArtImg(bd.edgeArt, { x: b.x, y: b.y, width: e, height: e }, piece(4)));
+    put(ArtImg(bd.edgeArt, { x: b.x + b.width - e, y: b.y, width: e, height: e }, piece(5)));
+    put(ArtImg(bd.edgeArt, { x: b.x, y: b.y + b.height - e, width: e, height: e }, piece(6)));
+    put(ArtImg(bd.edgeArt, { x: b.x + b.width - e, y: b.y + b.height - e, width: e, height: e }, piece(7)));
+    g.append(eg);
+  }
+  return g;
+}
+// Three pieces side by side (button and input box art): left cap, stretched middle, right cap.
+function ArtThree(key, b, capW, tcs, tcY) {
+  const g = S('g'), mid = Math.max(0, b.width - 2 * capW);
+  const xs = [[b.x, capW, tcs[0], tcs[1]], [b.x + capW, mid, tcs[1], tcs[2]], [b.x + capW + mid, capW, tcs[2], tcs[3]]];
+  for (const [x, w, l, r] of xs) { const el = ArtImg(key, { x, y: b.y, width: w, height: b.height }, [l, r, tcY[0], tcY[1]]); if (el) g.append(el); }
+  return g;
+}
 function Window(svg, b, f) {
   // stone body, bronze outer frame, gold inner line, dark title band
   const g = S('g', { filter: 'url(#shadow)' });
@@ -428,6 +517,8 @@ function Stage(scene) {
   const svg = S('svg', { viewBox: ViewBox(), preserveAspectRatio: 'xMidYMid meet', style: 'display:block;width:100%;height:100%' });
   Zoomable(svg);
   const defs = S('defs'); defs.innerHTML = DEFS; svg.append(defs);
+  ART_DEFS = defs;
+  const TPL = (ART && ART.tpl) || {};
   if (WHOLE) Screen(svg, scene);
   const Y = f => 1080 - f.t, H = f => f.t - f.b, W = f => f.r - f.l;
   const add = (el, f) => { Hover(el, f); if (DATA.live) Live(el, f); return el; };
@@ -448,18 +539,38 @@ function Stage(scene) {
     }
     if (f.game) { if (f.depth === 0) { svg.append(add(S('rect', { ...b, fill: 'rgba(255,255,255,0.03)', stroke: '#7a8290', 'stroke-dasharray': '6 4', rx: 6 }), f)); Text(svg, { text: f.name, font: 'GameFontDisableSmall' }, f.l + 10, Y(f) + 14, 'start'); } continue; }
     if (/Model/.test(f.kind || '')) { Model(svg, b); continue; }
+    // A window with its own backdrop gets that backdrop (the game's art when we have it).
+    if (f.depth === 0 && !f.portrait && f.bd && (f.bd.edgeArt || f.bd.bgArt)) {
+      const g = ArtBackdrop(f, b);
+      if (op !== 1) g.setAttribute('opacity', op);
+      svg.append(add(g, f)); continue;
+    }
     if (f.depth === 0 && f.kind === 'Frame' || f.portrait) { add(Window(svg, b, f), f); if (f.portrait) portraits.push([f, b]); continue; }
     if (f.kind === 'ScrollFrame' || f.kind === 'Slider') continue;
     if (f.header) { svg.append(add(S('rect', { ...b, rx: 3, fill: 'url(#bronze)', stroke: '#8a6a32' }), f)); continue; }
     if (f.kind === 'Button' && /UIPanelCloseButton/.test(f.template || '') || f.text === 'X') {
+      const real = TPL.closeUp && ArtImg(TPL.closeUp, b);
+      if (real) { svg.append(add(real, f)); continue; }
       svg.append(add(S('rect', { ...b, rx: 4, fill: 'url(#red)', stroke: '#c9a227', 'stroke-width': 1.2 }), f));
       svg.append(S('path', { d: `M${f.l + W(f) * .3} ${Y(f) + H(f) * .3} L${f.l + W(f) * .7} ${Y(f) + H(f) * .7} M${f.l + W(f) * .7} ${Y(f) + H(f) * .3} L${f.l + W(f) * .3} ${Y(f) + H(f) * .7}`, stroke: '#ffd100', 'stroke-width': 2.2 }));
       continue;
     }
     if (f.kind === 'Button' && f.template && /UIPanelButton/.test(f.template)) {
+      const key = f.enabled === false ? (TPL.buttonOff || TPL.buttonUp) : TPL.buttonUp;
+      if (key) {
+        // The game's UIPanelButtonTemplate: 12px caps and a stretched middle from one texture.
+        svg.append(add(ArtThree(key, b, Math.min(12, b.width / 2), [0, 0.09375, 0.53125, 0.625], [0, 0.6875]), f));
+        continue;
+      }
       svg.append(add(S('rect', { ...b, rx: 4, fill: f.enabled === false ? 'url(#redoff)' : 'url(#red)', stroke: '#000', 'stroke-width': 1.5 }), f));
       svg.append(S('rect', { x: b.x + 1.5, y: b.y + 1.5, width: Math.max(0, b.width - 3), height: Math.max(0, b.height / 2 - 1), rx: 3, fill: 'url(#gloss)' }));
       svg.append(S('rect', { x: b.x + .75, y: b.y + .75, width: Math.max(0, b.width - 1.5), height: Math.max(0, b.height - 1.5), rx: 3.5, fill: 'none', stroke: '#e0a060', 'stroke-opacity': .35 }));
+      continue;
+    }
+    if (f.bd && f.kind !== 'Texture' && (f.bd.edgeArt || f.bd.bgArt)) {
+      const g = ArtBackdrop(f, b);
+      if (op !== 1) g.setAttribute('opacity', op);
+      svg.append(add(g, f));
       continue;
     }
     if (f.bd && f.kind !== 'Texture') {
@@ -468,9 +579,25 @@ function Stage(scene) {
       svg.append(add(S('rect', { ...b, rx: 4, fill, stroke: f.checked ? '#ffd100' : edge, 'stroke-width': /Gold|Dialog/.test(f.bd.edge || '') ? 3 : 1.4, opacity: op }), f));
       continue;
     }
+    if (f.kind === 'CheckButton' && TPL.checkUp) {
+      const s = Math.min(W(f), H(f)), box = { x: f.l, y: Y(f) + (H(f) - s) / 2, width: s, height: s };
+      const up = ArtImg(TPL.checkUp, box);
+      if (up) {
+        svg.append(add(up, f));
+        if (f.checked && TPL.check) { const c = ArtImg(TPL.check, box); if (c) svg.append(c); }
+        continue;
+      }
+    }
     if (f.kind === 'CheckButton') {
       svg.append(add(S('rect', { x: f.l + 4, y: Y(f) + 4, width: Math.max(1, Math.min(W(f), H(f)) - 8), height: Math.max(1, Math.min(W(f), H(f)) - 8), rx: 3, fill: '#0b0b0b', stroke: '#8a7a5a', 'stroke-width': 1.5 }), f));
       if (f.checked) svg.append(S('path', { d: `M${f.l + 8} ${Y(f) + H(f) * .5} l${H(f) * .17} ${H(f) * .2} l${H(f) * .33} -${H(f) * .38}`, stroke: '#ffd100', 'stroke-width': 3.2, fill: 'none', 'stroke-linecap': 'round', style: 'filter:drop-shadow(0 0 2px #000)' }));
+      continue;
+    }
+    if (f.kind === 'EditBox' && f.input && TPL.input) {
+      // InputBoxTemplate: 8px caps that start 5px left of the box, 20px tall.
+      const h = Math.min(20, H(f) + 4), box = { x: f.l - 5, y: Y(f) + (H(f) - h) / 2, width: W(f) + 5, height: h };
+      svg.append(add(ArtThree(TPL.input, box, 8, [0, 0.0625, 0.9375, 1], [0, 0.625]), f));
+      if (f.text) Text(svg, { ...f, font: f.font || 'ChatFontNormal' }, f.l + 2, Y(f) + H(f) / 2, 'start');
       continue;
     }
     if (f.kind === 'EditBox') {
@@ -484,6 +611,21 @@ function Stage(scene) {
       continue;
     }
     if (f.kind === 'Texture') {
+      // A button's own textures: only the one it shows right now.
+      if (f.role === 'HighlightTexture' || f.role === 'PushedTexture') continue;
+      if (f.role === 'CheckedTexture' && !f.pchecked) continue;
+      if (f.role === 'DisabledCheckedTexture' && !(f.pchecked && f.pdisabled)) continue;
+      if (f.role === 'DisabledTexture' && !f.pdisabled) continue;
+      if (f.at || f.art) {
+        const filter = f.desat ? 'url(#gray)' : Tint(f.vcolor);
+        const el = f.at ? ArtImg(f.at.key, b, f.at.tc, filter ? { filter } : {}) : ArtImg(f.art, b, f.tc, filter ? { filter } : {});
+        if (el) {
+          if (op !== 1) el.setAttribute('opacity', op);
+          svg.append(add(el, f));
+          if (ICON(f.tex)) svg.append(S('rect', { ...b, fill: 'none', stroke: '#000', 'stroke-width': 1 }));
+          continue;
+        }
+      }
       const icon = ICON(f.tex);
       if (icon) {
         svg.append(add(S('image', { ...b, href: icon, preserveAspectRatio: 'none', opacity: op, filter: f.desat ? 'url(#gray)' : '' }), f));
@@ -646,7 +788,7 @@ function LiveStart() {
     $('b', {}, '● '), 'Live: updates when files change · page from ' + new Date().toLocaleTimeString()));
   // the zoom from before a reload
   try { const v = JSON.parse(sessionStorage.getItem('addonmock-view') || 'null'); if (v && v.w) VIEW = v; sessionStorage.removeItem('addonmock-view'); } catch (e) {}
-  document.getElementById('sub').textContent = `Version ${DATA.version}, running live in the fake game: click around like in game. Your own drawing in a WoW-like style, not the game's art. Icons need internet.`;
+  document.getElementById('sub').textContent = `Version ${DATA.version}, running live in the fake game: click around like in game. ${DATA.art && DATA.art.real ? "The game's own art and fonts, read from your WoW Forever install." : "A WoW-like look (no WoW Forever install found, so not the game's art). Icons need internet."}`;
   const aside = document.querySelector('aside');
   aside.innerHTML = '';
   const ctl = $('div', { class: 'ctl' });

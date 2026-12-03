@@ -14,6 +14,8 @@
 /addonmock-live.log
 # Forever's API docs (Blizzard's text), downloaded on each PC by src\apidocs.js.
 /apidocs/
+# The game's own art, fonts and atlas data, converted from YOUR install (Blizzard's: never commit or zip).
+/gameart/
 # Your own addon -> test folder list (see addons.example.json).
 /addons.json
 /releases/

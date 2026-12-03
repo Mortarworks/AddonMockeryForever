@@ -58,12 +58,16 @@ local function Collect(roots)
         portrait = rawget(o, "_portrait") or false, enabled = rawget(o, "_enabled"), checked = rawget(o, "_checked") or false,
         rich = rawget(o, "_text") or (rawget(o, "_fs") and o._fs._text) or nil, tex = rawget(o, "_tex"), layer = rawget(o, "_layer"),
         font = rawget(o, "_font"), tcolor = rawget(o, "_tcolor"), justify = rawget(o, "_justify"), wide = rawget(o, "_w"),
-        bd = rawget(o, "_backdrop") and { edge = o._backdrop.edgeFile, bg = o._backdrop.bgFile } or nil,
+        bd = rawget(o, "_backdrop") and { edge = o._backdrop.edgeFile, bg = o._backdrop.bgFile, edgeSize = o._backdrop.edgeSize,
+          tile = o._backdrop.tile, tileSize = o._backdrop.tileSize, insets = o._backdrop.insets } or nil,
+        tc = rawget(o, "_tc"), role = rawget(o, "_role"), wrap = rawget(o, "_wrap"),
+        fontfile = rawget(o, "_fontfile"), fsize = rawget(o, "_fsize"),
         bdbg = rawget(o, "_bdbg"), bdedge = rawget(o, "_bdedge"), barcolor = rawget(o, "_barcolor"),
         value = rawget(o, "_value"), max = rawget(o, "_max"), desat = rawget(o, "_desat") or false, alpha = rawget(o, "_alpha"),
         template = rawget(o, "_template"), input = rawget(o, "_input") or false, vcolor = rawget(o, "_vcolor"),
         atlas = rawget(o, "_atlas"),
-        pdisabled = rawget(o, "_parent") and o._parent._enabled == false or false }
+        pdisabled = rawget(o, "_parent") and o._parent._enabled == false or false,
+        pchecked = rawget(o, "_parent") and rawget(o._parent, "_checked") or false }
     end
     for _, x in ipairs(rawget(o, "_regions") or {}) do Walk(x, depth + 1, root, clip) end
     for _, c in ipairs(rawget(o, "_children") or {}) do Walk(c, depth + 1, root, clip) end

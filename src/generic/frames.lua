@@ -50,6 +50,9 @@ local function Part(self, key, kind)
   if not p then
     p = new(kind, self)
     p:SetAllPoints()
+    -- Which part it is (NormalTexture, PushedTexture, HighlightTexture...): the page only draws
+    -- the ones the button shows right now.
+    p._role = key:match("^_part(%w+)$")
     rawset(self, key, p)
   end
   return p
@@ -61,7 +64,9 @@ Obj.__index = function(t, k)
   local part = k:match("^Get(%w*Texture)$")
   if part then return function(self) return Part(self, "_part" .. part, "Texture") end end
   part = k:match("^Set(%w*Texture)$")
-  if part then return function(self, tex) local p = Part(self, "_part" .. part, "Texture"); if type(tex) ~= "table" then p._tex = tex end end end
+  if part then return function(self, tex) local p = Part(self, "_part" .. part, "Texture"); if type(tex) == "table" then p._tex = rawget(tex, "_tex"); p._atlas = rawget(tex, "_atlas") else p._tex = tex end end end
+  part = k:match("^Set(%w+)Atlas$")
+  if part then return function(self, atlas) local p = Part(self, "_part" .. part .. "Texture", "Texture"); p._atlas = atlas end end
   part = k:match("^Get(%w*FontString)$")
   if part then return function(self) return Part(self, "_part" .. part, "FontString") end end
   -- A method the fake frames don't have: noted (with what Forever's docs say) only when it's
@@ -143,11 +148,18 @@ function Obj:SetFrameLevel(l) self._level = l end
 function Obj:GetFont() return "Fonts\\FRIZQT__.TTF", 10 end
 function Obj:GetStringWidth() return #((self._text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "WW")) * 6 end
 function Obj:GetStringHeight() return 12 end
-function Obj:SetTexture(t) self._tex = t end
+function Obj:SetTexture(t, wrapH, wrapV) self._tex = t; self._atlas = nil; self._wrap = (wrapH == "REPEAT" or wrapV == "REPEAT") or nil end
 function Obj:GetTexture() return self._tex end
-function Obj:SetColorTexture(r, g, b, a) self._color = { r, g, b, a or 1 } end
-function Obj:SetNormalTexture(t) local x = new("Texture", self); x:SetAllPoints(); x._tex = t; self._normal = x end
-function Obj:GetNormalTexture() return rawget(self, "_normal") end
+function Obj:SetColorTexture(r, g, b, a) self._color = { r, g, b, a or 1 }; self._tex = nil end
+-- 4 numbers (left, right, top, bottom) or the 8-number corner form.
+function Obj:SetTexCoord(a, b, c, d, e, f, g, h)
+  if e then self._tc = { a, e, b, d } elseif d then self._tc = { a, b, c, d } end
+end
+function Obj:GetTexCoord() local t = self._tc or { 0, 1, 0, 1 } return t[1], t[3], t[1], t[4], t[2], t[3], t[2], t[4] end
+function Obj:SetNormalTexture(t) local x = Part(self, "_partNormalTexture", "Texture"); if type(t) == "table" then x._tex = rawget(t, "_tex"); x._atlas = rawget(t, "_atlas") else x._tex = t end; self._normal = x end
+function Obj:GetNormalTexture() return rawget(self, "_normal") or Part(self, "_partNormalTexture", "Texture") end
+function Obj:SetFontObject(f) self._font = type(f) == "table" and (rawget(f, "_name") or rawget(f, "_font")) or f end
+function Obj:SetFont(file, size, flags) self._fontfile, self._fsize, self._fflags = file, size, flags; return true end
 -- The game puts the scroll child at the scroll frame's top left (scrolled to the top).
 function Obj:SetScrollChild(c)
   self._child = c
@@ -164,7 +176,14 @@ function Obj:SetBackdropBorderColor(r, g, b, a) self._bdedge = { r, g, b, a or 1
 function Obj:SetStatusBarColor(r, g, b) self._barcolor = { r, g, b } end
 function Obj:SetDesaturated(v) self._desat = v and true or false end
 function Obj:SetAlpha(a) self._alpha = a end
-function Obj:SetAtlas(a) self._atlas = a end
+function Obj:SetAtlas(a, useSize)
+  self._atlas = a; self._tex = nil; self._tc = nil
+  if useSize and C_Texture and C_Texture.GetAtlasInfo then
+    local info = C_Texture.GetAtlasInfo(a)
+    if info and info.width and info.width > 0 then self:SetSize(info.width, info.height) end
+  end
+end
+function Obj:GetAtlas() return self._atlas end
 function Obj:SetVertexColor(r, g, b) if r then self._vcolor = { r, g, b } end end
 function Obj:SetValue(v) self._value = v end
 function Obj:SetMinMaxValues(a, b) self._min, self._max = a, b end

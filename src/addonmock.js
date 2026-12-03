@@ -180,6 +180,14 @@ function run(opts) {
   const out = JSON.parse(g.getString('PREVIEW_OUT') || '{"scenes":[],"problems":[]}');
   out.problems = problems.concat(out.problems || []);
   out.version = g.version; out.title = g.title; out.logo = g.logo;
+  // The real game art from the player's own install, put inside the page (it's a file on their PC).
+  if (opts.art !== false) {
+    const art = new (require('./gameart.js').GameArt)(g.dirs);
+    for (const s of out.scenes) art.annotate(s.frames);
+    const tpl = art.templateArt(), inl = art.inline(out.scenes, Object.values(tpl));
+    if (Object.keys(inl.images).length || Object.keys(inl.fonts).length) out.art = { tpl, real: art.available(), ...inl };
+    console.log(art.describe());
+  }
 
   console.log(`${g.title} ${g.version}: ${g.files.length - g.libs} files${g.libs ? ` (+${g.libs} library)` : ''}, ${out.scenes.length} scenes`);
   if (opts.chat) console.log(g.getString('OUTPUT_CHAT'));
@@ -251,6 +259,10 @@ function live(opts) {
     } catch (e) { note('Could not check the API docs: ' + e.message); }
   };
   if (opts.docs !== false) setTimeout(() => checkDocs(), 500);
+  // The real game art and fonts, read from the player's own install as the page asks for them.
+  const art = new (require('./gameart.js').GameArt)(opts.art === false ? [] : g.dirs);
+  if (opts.art === false) art.root = null;
+  note(art.describe());
   const state = () => {
     g.exec('LIVE_OUT = LiveState()', 'state');
     const s = JSON.parse(g.getString('LIVE_OUT') || '{"frames":[]}');
@@ -259,6 +271,7 @@ function live(opts) {
     // Missing APIs aren't problems: the fake game stood in for them. The page lists them apart.
     s.problems = g.problems.concat(s.problems || []);
     s.missing = missing ? missingLines(g) : [];
+    art.annotate(s.frames);
     s.notes = liveNotes; s.apiBuild = g.apiBuild;
     s.reloads = reloads; s.loadedAt = loadedAt; s.lastChange = lastChange; s.pageStamp = pageStamp;
     return s;
@@ -298,7 +311,8 @@ function live(opts) {
     watchSelf(__dirname, 'Addon Mockery Forever');
     if (g.testDir !== GENERIC) watchSelf(g.testDir, 'test');
   }
-  const data = { live: true, title: g.title, version: g.version, logo: g.logo, events: g.config.liveEvents || [], pageStamp };
+  const data = { live: true, title: g.title, version: g.version, logo: g.logo, events: g.config.liveEvents || [], pageStamp,
+    art: { tpl: art.templateArt(), real: art.available(), fonts: Object.fromEntries(art.fonts().map(n => [n, `/font/${n}.ttf`])) } };
   const server = http.createServer((req, res) => {
     const send = (code, type, body) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
     if (req.method === 'GET' && (req.url === '/' || req.url.startsWith('/?'))) return send(200, 'text/html; charset=utf-8', page({ ...data, pageStamp }));
@@ -317,12 +331,28 @@ function live(opts) {
     // Icons through here: same origin, so the page may put them in a screenshot. Each one is
     // fetched from Wowhead's icon CDN once and kept in AddonMockeryForever\icons (then in memory), so they
     // load fast and work offline after that.
+    // Real game art (from the player's install, converted and cached in AddonMockeryForever\gameart).
+    const tex = req.method === 'GET' && /^\/tex\/([A-Za-z0-9_-]+)\.png$/.exec(req.url);
+    if (tex) {
+      const buf = art.png(tex[1]);
+      if (!buf) return send(404, 'text/plain', 'no texture');
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=604800' }); return res.end(buf);
+    }
+    const font = req.method === 'GET' && /^\/font\/([a-z]+)\.ttf$/.exec(req.url);
+    if (font) {
+      const buf = art.font(font[1]);
+      if (!buf) return send(404, 'text/plain', 'no font');
+      res.writeHead(200, { 'Content-Type': 'font/ttf', 'Cache-Control': 'max-age=604800' }); return res.end(buf);
+    }
     const icon = req.method === 'GET' && /^\/icon\/([a-z0-9_]+)\.jpg$/i.exec(req.url);
     if (icon) {
       const name = icon[1].toLowerCase();
       const file = path.join(ICONS, name + '.jpg');
       const serve = buf => { res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'max-age=604800' }); res.end(buf); };
       if (iconCache.has(name)) return serve(iconCache.get(name));
+      // The player's own install first (works offline, always this game version's icon).
+      const own = art.key('Interface\\Icons\\' + name), ownPng = own && art.png(own);
+      if (ownPng) { iconCache.set(name, ownPng); res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=604800' }); return res.end(ownPng); }
       if (fs.existsSync(file)) { const buf = fs.readFileSync(file); iconCache.set(name, buf); return serve(buf); }
       if (iconMissing.has(name)) return send(404, 'text/plain', 'no icon');
       fetch(`https://wow.zamimg.com/images/wow/icons/large/${name}.jpg`)
@@ -468,6 +498,7 @@ module.exports = { run, live, boot, listAddons, linkAddon, findAddon, ADDONS };
 //   --no-watch       live: don't reload when the addon's files change
 //   --parent <pid>   live: stop (and free the port) when that process is gone (the launcher passes its own)
 //   --strict-port    live: fail if the port is taken instead of using the next free one
+//   --no-art         don't use the game's own art and fonts from your install (plain look)
 function parseArgs(argv) {
   const opts = { folders: [], chat: false, live: false, port: 8766, out: undefined, watch: true, open: false, copy: false };
   for (let i = 0; i < argv.length; i++) {
@@ -476,6 +507,7 @@ function parseArgs(argv) {
     else if (a === '--test') { opts.test = argv[++i]; if (!opts.test) throw new Error('--test needs a folder'); }
     else if (a === '--chat') opts.chat = true;
     else if (a === '--no-watch') opts.watch = false;
+    else if (a === '--no-art') opts.art = false;
     else if (a === '--open') opts.open = true;
     else if (a === '--copy') opts.copy = true;
     else if (a === '--live') { opts.live = true; if (/^\d+$/.test(argv[i + 1] || '')) opts.port = Number(argv[++i]); }
@@ -501,7 +533,7 @@ if (require.main === module) {
   const usage = [
     'usage: addonmock list',
     '       addonmock link <addon folder> [--copy]',
-    '       addonmock <addon...> [--test folder] [--out page.html] [--chat] [--live [port]] [--open] [--no-watch]',
+    '       addonmock <addon...> [--test folder] [--out page.html] [--chat] [--live [port]] [--open] [--no-watch] [--no-art]',
     '  addons by name (from the Addons folder) or by path; without a test folder the generic fake game loads',
     '  them from their .toc and lists the game APIs they were missing'].join('\n');
   let opts;
@@ -530,9 +562,9 @@ if (require.main === module) {
   let where;
   try { where = { addons: opts.folders.map(findAddon), test: opts.test && path.resolve(opts.test) }; }
   catch (e) { console.log(e.message); process.exit(2); }
-  if (opts.live) live({ ...where, port: opts.port, watch: opts.watch, open: opts.open, parent: opts.parent, strictPort: opts.strictPort });
+  if (opts.live) live({ ...where, port: opts.port, watch: opts.watch, open: opts.open, parent: opts.parent, strictPort: opts.strictPort, art: opts.art });
   else {
-    const result = run({ ...where, out: opts.out && path.resolve(opts.out), chat: opts.chat || !!process.env.SHOW_CHAT });
+    const result = run({ ...where, out: opts.out && path.resolve(opts.out), chat: opts.chat || !!process.env.SHOW_CHAT, art: opts.art });
     process.exitCode = result.problems.length ? 1 : 0;
   }
 }

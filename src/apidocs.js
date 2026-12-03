@@ -195,6 +195,17 @@ function buildIndex(build) {
 // The installed Forever build ("1.60.1.71139"), or null. Looks next to the linked addons first
 // (…\_forever_\Interface\AddOns\X -> the game's .build.info), then the registry, then common folders.
 function gameBuild(addonDirs = []) {
+  const root = gameRoot(addonDirs);
+  if (!root) return null;
+  const lines = fs.readFileSync(path.join(root, '.build.info'), 'utf8').split(/\r?\n/).filter(Boolean);
+  const head = lines[0].split('|').map(h => h.split('!')[0]);
+  const vi = head.indexOf('Version'), pi = head.indexOf('Product');
+  for (const line of lines.slice(1)) { const c = line.split('|'); if (c[pi] === 'wowf') return c[vi]; }
+  return null;
+}
+
+// The WoW install folder (the one with .build.info and Data) that has Forever, or null.
+function gameRoot(addonDirs = []) {
   const roots = [];
   for (const d of addonDirs) {
     try {
@@ -220,7 +231,7 @@ function gameBuild(addonDirs = []) {
       const vi = head.indexOf('Version'), pi = head.indexOf('Product');
       for (const line of lines.slice(1)) {
         const c = line.split('|');
-        if (c[pi] === 'wowf') return c[vi];
+        if (c[pi] === 'wowf' && c[vi]) return root;
       }
     } catch (e) {}
   }
@@ -230,7 +241,7 @@ function gameBuild(addonDirs = []) {
 // "1.60.1 (71139)" -> "1.60.1.71139"
 const docsVersion = build => { const m = /^(\d+(?:\.\d+)+)\s*\((\d+)\)/.exec(build || ''); return m ? `${m[1]}.${m[2]}` : null; };
 
-module.exports = { update, buildIndex, gameBuild, indexFile, readState, docsVersion, DOCS };
+module.exports = { update, buildIndex, gameBuild, gameRoot, indexFile, readState, docsVersion, DOCS };
 
 if (require.main === module) {
   const force = process.argv.includes('--force');
