@@ -274,6 +274,28 @@ function live(opts) {
   const art = new (require('./gameart.js').GameArt)(opts.art === false ? [] : g.dirs);
   if (opts.art === false) art.root = null;
   note(art.describe());
+  const startedAt = Date.now();
+  // Get the first screen's art ready before the page shows it: the game screen, frames, buttons,
+  // fonts, the atlas list, the background and the open windows' textures. The page shows a
+  // loading bar until it's done; the terminal says how far along it is.
+  let warming = { done: 0, total: 0, ready: !art.available() };
+  if (art.available()) {
+    setImmediate(() => {
+      let frames = [];
+      try { g.exec('LIVE_OUT = LiveState()', 'state'); frames = art.annotate(JSON.parse(g.getString('LIVE_OUT') || '{"frames":[]}').frames); } catch (e) {}
+      art.fonts(); art.classicLoadingScreens();
+      const keys = art.firstScreenKeys(frames);
+      const bg = art.backgroundChoice();
+      if (bg && bg.startsWith('classic:')) keys.push('c' + bg.slice(8));
+      warming = { done: 0, total: keys.length, ready: false };
+      console.log(`Getting your game's art ready (${keys.length} pictures)...`);
+      let shown = 0;
+      art.warm(keys, p => {
+        warming = { ...p, ready: false };
+        if (p.done - shown >= 20) { shown = p.done; console.log(`  ${p.done} of ${p.total}`); }
+      }, () => { warming = { done: keys.length, total: keys.length, ready: true }; console.log('Game art ready.'); });
+    });
+  }
   const state = () => {
     g.exec('LIVE_OUT = LiveState()', 'state');
     const s = JSON.parse(g.getString('LIVE_OUT') || '{"frames":[]}');
@@ -284,6 +306,11 @@ function live(opts) {
     s.missing = missing ? missingLines(g) : [];
     art.annotate(s.frames);
     s.notes = liveNotes; s.apiBuild = g.apiBuild;
+    s.warming = warming;
+    // A screenshot taken since the game started (and not the background yet): the page offers it.
+    const shot = art.available() ? art.newestScreenshot() : null;
+    s.newShot = shot && shot.at > startedAt && art.backgroundChoice() !== 'shot:' + shot.name ? { id: 'shot:' + shot.name, name: shot.name } : null;
+    s.bgIsShot = String(art.backgroundChoice() || '').startsWith('shot:');
     s.reloads = reloads; s.loadedAt = loadedAt; s.lastChange = lastChange; s.pageStamp = pageStamp;
     return s;
   };

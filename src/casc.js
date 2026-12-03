@@ -211,7 +211,8 @@ class Casc {
   byCKey(ckey) {
     const ekey = this.ckeyToEKey(ckey);
     const raw = ekey && this.readEKey(ekey);
-    return raw ? blte(raw) : null;
+    // A file the launcher hasn't downloaded yet reads back as zeros: treat it as missing.
+    try { return raw ? blte(raw) : null; } catch (e) { return null; }
   }
 
   // Root (MFST): blocks of file data ids with their content keys and, when named, path hashes.

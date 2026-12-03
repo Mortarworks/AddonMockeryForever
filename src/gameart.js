@@ -50,6 +50,39 @@ class GameArt {
     return this.casc;
   }
   available() { return !!(this.open() || this.exported); }
+  // A Classic install in the same WoW folder (Classic Era, else Anniversary), for Classic's own
+  // loading screens. null when there's none.
+  classic() {
+    if (this.classicCasc !== undefined) return this.classicCasc;
+    this.classicCasc = null;
+    if (!this.root) return null;
+    for (const product of ['wow_classic_era', 'wow_anniversary']) {
+      try { this.classicCasc = require('./casc.js').open(this.root, product); break; } catch (e) {}
+    }
+    return this.classicCasc;
+  }
+  // Classic's loading screens that are on this PC: [{ id, wide }] (wide ones are 16:9 art stored
+  // square; the rest are 4:3), Eastern Kingdoms first.
+  classicLoadingScreens() {
+    if (this.classicList) return this.classicList;
+    this.classicList = [];
+    const c = this.classic();
+    if (!c) return this.classicList;
+    const has = id => { const b = c.byFdid.has(id) && c.byId(id); return !!(b && b.toString('latin1', 0, 4) === 'BLP2'); };
+    // Kalimdor (the orc) first: the default background when there's no clean screenshot.
+    for (const [p, name] of [['LoadScreenKalimdorWide', 'Kalimdor'], ['LoadScreenEasternKingdomWide', 'Eastern Kingdoms']]) {
+      const id = c.idOfPath(`Interface\\Glues\\LoadingScreens\\${p}.blp`);
+      if (id !== null && has(id)) this.classicList.push({ id, wide: true, name });
+    }
+    try {
+      const t = require('./db2.js').read(c.byId(LOADING_DB));
+      for (const r of t.records) {
+        const id = r.values[0];
+        if (id && id < 1000000 && !this.classicList.some(x => x.id === id) && has(id)) this.classicList.push({ id, wide: false });
+      }
+    } catch (e) {}
+    return this.classicList;
+  }
   dir(...parts) { const d = path.join(CACHE, this.build || 'exported', ...parts); fs.mkdirSync(d, { recursive: true }); return d; }
   describe() {
     if (this.open()) return `Game art: from your Forever install (${this.build})`;
@@ -111,6 +144,8 @@ class GameArt {
             buf = blp.png({ width: w, height: h, rgba: half });
           }
         }
+        // 'c' + id: a file from the Classic install (its loading screens).
+        if (/^c\d+$/.test(key) && this.classic()) { const b = this.classic().byId(Number(key.slice(1))); if (b) buf = require('./blp.js').toPng(b); }
         if (/^\d+$/.test(key) && this.open()) raw = this.casc.byId(Number(key));
         else if (key[0] === 'x' && this.exported) raw = fs.readFileSync(path.join(this.exported, Buffer.from(key.slice(1), 'base64url').toString() + '.blp'));
         if (raw) {
@@ -272,7 +307,7 @@ class GameArt {
     const t = {};
     if (!this.available()) return t;
     const want = {
-      bar: 'Interface\\MainMenuBar\\UI-MainMenuBar-Dwarf', pageUp: 'Interface\\MainMenuBar\\UI-MainMenu-ScrollUpButton-Up',
+      bar: 'Interface\\MainMenuBar\\UI-MainMenuBar-Dwarf', endCap: 'Interface\\MainMenuBar\\UI-MainMenuBar-EndCap-Dwarf', pageUp: 'Interface\\MainMenuBar\\UI-MainMenu-ScrollUpButton-Up',
       pageDown: 'Interface\\MainMenuBar\\UI-MainMenu-ScrollDownButton-Up', status: 'Interface\\TargetingFrame\\UI-StatusBar',
       unitFrame: 'Interface\\TargetingFrame\\UI-TargetingFrame', slot: 'Interface\\Buttons\\UI-Quickslot2', emptySlot: 'Interface\\Buttons\\UI-Quickslot',
       backpack: 'Interface\\Buttons\\Button-Backpack-Up', keyring: 'Interface\\Buttons\\UI-Button-KeyRing',
@@ -324,7 +359,10 @@ class GameArt {
   // "shot:<file name>" (one of your screenshots, cropped to its middle, away from your own UI), or
   // "plain". The pick is kept in settings.json (yours, not in git).
   backgrounds() {
-    const out = this.loadingScreens().map((k, i) => ({ id: 'loading:' + k.slice(1), label: `Forever loading screen ${i + 1}` }));
+    let n = 0;
+    const out = this.classicLoadingScreens().map(x => ({ id: 'classic:' + x.id,
+      label: x.name ? `Classic loading screen: ${x.name}` : `Classic loading screen ${++n}` }));
+    out.push(...this.loadingScreens().map((k, i) => ({ id: 'loading:' + k.slice(1), label: `Forever loading screen ${i + 1}` })));
     for (const s of this.screenshots()) {
       const [flavor, file] = s.name.split('/');
       const m = /(\d\d)(\d\d)(\d\d)_(\d\d)(\d\d)/.exec(file);
@@ -350,6 +388,13 @@ class GameArt {
   background(live) {
     const id = this.backgroundChoice();
     if (!id || id === 'plain') return null;
+    if (id.startsWith('classic:')) {
+      const n = Number(id.slice(8)), key = 'c' + n, b = this.png(key);
+      if (!b) return null;
+      const wide = (this.classicLoadingScreens().find(x => x.id === n) || {}).wide;
+      // Stored square: shown at the shape it was painted in (16:9 for the wide ones, else 4:3).
+      return { id, w: wide ? 1920 : 1440, h: 1080, tc: [0, 1, 0, 1], url: live ? `/tex/${key}.png` : 'data:image/png;base64,' + b.toString('base64') };
+    }
     if (id.startsWith('loading:')) {
       const key = 's' + id.slice(8), b = this.png(key);
       if (!b) return null;
@@ -379,6 +424,31 @@ class GameArt {
     return { w: 1920, h: 1080 };
   }
   screenshotFile(name) { const s = this.screenshots().find(x => x.name === name); return s ? s.file : null; }
+  // Every picture key the first screen needs: the game screen, window frames, template art,
+  // the background, and whatever the given frames (already annotated) show.
+  firstScreenKeys(frames) {
+    const keys = new Set();
+    const add = v => { if (!v) return; if (typeof v === 'string') keys.add(v); else if (v.key) keys.add(v.key); };
+    for (const t of [this.templateArt(), this.screenArt(), this.frameArt()]) Object.values(t).forEach(add);
+    const bg = this.backgroundChoice();
+    if (bg && bg.startsWith('loading:')) keys.add('s' + bg.slice(8));
+    for (const f of frames || []) { add(f.art); add(f.at); if (f.bd) { add(f.bd.edgeArt); add(f.bd.bgArt); } }
+    return [...keys];
+  }
+  // Converts pictures into the cache a few at a time (the server stays responsive), reporting
+  // progress as { done, total, label } through onStep; calls onDone at the end.
+  warm(keys, onStep, onDone) {
+    let i = 0;
+    const step = () => {
+      const t = Date.now();
+      while (i < keys.length && Date.now() - t < 40) { this.png(keys[i]); i++; }
+      onStep({ done: i, total: keys.length });
+      if (i < keys.length) setImmediate(step); else onDone && onDone();
+    };
+    setImmediate(step);
+  }
+  // The newest screenshot in the install (for "use it as your background?").
+  newestScreenshot() { const s = this.screenshots().filter(x => x.forever).sort((a, b) => b.at - a.at)[0] || this.screenshots()[0]; return s || null; }
   // For a page saved to a file: every image it needs as a data: URL, and the fonts.
   inline(scenes, extraKeys = []) {
     const keys = new Set(extraKeys);

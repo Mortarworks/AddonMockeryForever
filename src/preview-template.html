@@ -59,6 +59,10 @@ body.live .stage svg .hitbox { pointer-events:all; }
 body.live .stage svg .hitbox:hover { fill:rgba(255, 209, 0, .14); stroke:rgba(255, 209, 0, .55); stroke-width:1; }
 .ctl { padding:10px; display:flex; flex-direction:column; gap:8px; overflow:auto; }
 .ctl input { margin:0; }
+.card.loading .bar { height:14px; background:#08090b; border:1px solid #4a3a1e; border-radius:7px; overflow:hidden; margin-top:8px; }
+.card.loading .bar div { height:100%; background:linear-gradient(#ffd100,#c9a227); transition:width .2s; }
+.card.shotcard { display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:13px; padding:8px 12px; }
+.card.shotcard button { margin-left:auto; border:1px solid #4a3a1e; background:linear-gradient(#2b2418,#17130c); color:#ffd100; padding:3px 10px; border-radius:5px; cursor:pointer; font:13px Georgia, serif; }
 .ctl .bgpick { background:#050505; color:#ffd100; border:1px solid #4a3a1e; border-radius:5px; padding:5px 6px; font:12px Georgia, serif; width:100%; }
 .ctl button { border:1px solid #4a3a1e; background:linear-gradient(#2b2418,#17130c); color:#ffd100; padding:6px 10px; border-radius:5px; cursor:pointer; font:13px Georgia, serif; text-align:left; }
 .ctl button:hover { background:linear-gradient(#3a301e,#1f190f); }
@@ -415,13 +419,19 @@ function ScreenReal(svg, scene) {
   lines.forEach((line, i) => Text(svg, { rich: String(line).length > 84 ? String(line).slice(0, 82) + '...' : String(line), font: 'ChatFontNormal', tcolor: [1, 1, 1] }, 146, top + i * 20, 'start'));
   [[A.chat, 780], [A.chatUp, 822], [A.chatDown, 862], [A.chatEnd, 902]].forEach(([key, y]) => key && put(ArtImg(key, { x: 102, y, width: 34, height: 34 })));
 
-  // XP bar along the top of the main bar.
-  const xpY = bot - 43 * s - 13 * s, xpH = 13 * s;
+  // XP bar along the top of the main bar: the fill first, its border is part of the bar art.
+  const xpY = bot - 53 * s, xpH = 10 * s;
   svg.append(S('rect', { x: X0, y: xpY, width: 1024 * s, height: xpH, fill: '#000', opacity: .75 }));
-  if (A.status) tinted(A.status, { x: X0 + 2, y: xpY + 3, width: (1024 * s - 4) * .64, height: xpH - 6 }, [0.58, 0, 0.55]);
-  // The main bar: the four stone strips of UI-MainMenuBar-Dwarf.
+  if (A.status) tinted(A.status, { x: X0 + 2, y: xpY + 1, width: (1024 * s - 4) * .64, height: xpH - 2 }, [0.58, 0, 0.55]);
+  // The main bar: the four stone strips of UI-MainMenuBar-Dwarf, each with the 10 px XP bar
+  // border piece that sits right above it on the sheet.
   const strips = [[0.83203125, 1], [0.58203125, 0.75], [0.33203125, 0.5], [0.08203125, 0.25]];
-  strips.forEach(([t, b], i) => put(ArtImg(A.bar, { x: X0 + i * 256 * s, y: bot - 43 * s, width: 256 * s, height: 43 * s }, [0, 1, t, b])));
+  strips.forEach(([t, b], i) => put(ArtImg(A.bar, { x: X0 + i * 256 * s, y: bot - 53 * s, width: 256 * s, height: 53 * s }, [0, 1, t - 10 / 256, b])));
+  // The gryphon end caps: 128 px, overlapping the bar's ends by 32, the right one mirrored.
+  if (A.endCap) {
+    put(ArtImg(A.endCap, { x: X0 - 96 * s, y: bot - 128 * s, width: 128 * s, height: 128 * s }));
+    put(ArtImg(A.endCap, { x: X0 + 992 * s, y: bot - 128 * s, width: 128 * s, height: 128 * s }, [1, 0, 0, 1]));
+  }
   // Action buttons: 36 px, 6 apart, 8 in from the left, 4 up from the bottom.
   const bs = 36 * s;
   BAR1.forEach((n, i) => {
@@ -1004,6 +1014,8 @@ function LogFrom(state) {
   }
 }
 function LiveStatus(text) { const s = document.getElementById('livestatus'); if (s) s.textContent = text; }
+let BG_HINT_CLOSED = false;
+try { BG_HINT_CLOSED = localStorage.getItem('addonmock-bghint') === '1'; } catch (e) {}
 // The game's fonts load a moment after the page: measure again with them once they're in.
 if (ART && ART.fonts && document.fonts) {
   Promise.all(Object.keys(ART.fonts).map(n => document.fonts.load(`12px "WoW ${n}"`).catch(() => null))).then(() => {
@@ -1023,6 +1035,32 @@ function LiveDraw(state, force) {
   LIVE_LAST = key;
   const main = document.getElementById('main');
   main.innerHTML = '';
+  // First start: the game's art is still being prepared. Show how far along, then the screen.
+  const w = state.warming;
+  if (w && !w.ready) {
+    const pct = w.total ? Math.round(100 * w.done / w.total) : 0;
+    main.append($('div', { class: 'card loading' },
+      $('h2', {}, 'Getting your game\'s art ready'),
+      $('p', { class: 'muted' }, `Reading the art and fonts from your WoW Forever install (only the first time; after that it's instant). ${w.total ? `${w.done} of ${w.total}` : ''}`),
+      $('div', { class: 'bar' }, $('div', { style: `width:${pct}%` }))));
+    LogFrom(state);
+    return;
+  }
+  // A screenshot taken while this runs: offer it as the background.
+  if (state.newShot) {
+    const use = $('button', {}, 'Use it as the background');
+    use.onclick = () => fetch('/bg', { method: 'POST', body: JSON.stringify({ id: state.newShot.id }) }).then(() => location.reload());
+    main.append($('div', { class: 'card shotcard' }, $('b', {}, 'New screenshot found. '), $('span', { class: 'muted' }, state.newShot.name + ' '), use));
+  } else if (ART && ART.real && !state.bgIsShot && !BG_HINT_CLOSED) {
+    // No screenshot behind the screen yet: ask for one (a loading screen is used until then).
+    const close = $('button', { title: 'Hide this' }, '×');
+    close.onclick = () => { BG_HINT_CLOSED = true; try { localStorage.setItem('addonmock-bghint', '1'); } catch (e) {} LIVE_LAST = null; };
+    main.append($('div', { class: 'card shotcard' },
+      $('b', {}, 'Make it your own world: '),
+      $('span', {}, 'in WoW Forever, stand somewhere you like, press '), $('b', {}, 'Alt+Z'),
+      $('span', {}, ' to hide your UI, then '), $('b', {}, 'Print Screen'),
+      $('span', {}, '. The screenshot shows up here to use as the background. Until then it\'s a Classic loading screen.'), close));
+  }
   main.append($('div', { class: 'card' }, Stage({ frames: state.frames || [], chat: state.chat || [] })));
   LogFrom(state);
   LiveStatus('Running. Click buttons, tabs and rows; right-click works; click a text box to type.');

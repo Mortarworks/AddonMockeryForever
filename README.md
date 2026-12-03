@@ -116,12 +116,18 @@ Blizzard's art is in it.
   game: only its own textures show. Atlases the game keeps only as hi-res `-2x` versions are used
   at half size, like the game does.
 - **The screen around your addon** (classic layout): the player frame, minimap border and zoom
-  buttons, the main bar's stone strips, action button slots, the micro menu, bags, key ring and chat
-  buttons all use the game's own textures, at the classic UI's own positions.
-- **The background** (live sidebar, "Background"): one of Forever's own loading screens, or any of
-  your screenshots from this install (Forever's, and Classic's too), cropped to their middle so
-  your own bars, chat and minimap stay out of it. For a clean one, hide the UI in game (Alt+Z) and
-  take a screenshot: it shows up in the list. The pick is kept in `settings.json` (yours, not in git).
+  buttons, the main bar's stone strips with the XP bar border and the gryphon end caps, action
+  button slots, the micro menu, bags, key ring and chat buttons all use the game's own textures,
+  at the classic UI's own positions.
+- **The background** (live sidebar, "Background"): any of your screenshots from this install
+  (Forever's, and Classic's too), cropped to their middle so your own bars, chat and minimap stay
+  out of it, or a loading screen. By default it's Classic's Kalimdor loading screen (when Classic is
+  installed in the same WoW folder), else one of Forever's own. The page asks for a clean shot:
+  in game press Alt+Z to hide your UI, then Print Screen. A screenshot taken while the app runs
+  gets a "Use it as the background" button. The pick is kept in `settings.json` (yours, not in git).
+- **Ready before you see it:** the first start reads and converts what the first screen needs
+  (screen art, frames, buttons, fonts, the background, the open windows' textures) while the page
+  shows a loading bar, so you're greeted by the finished screen. After that it's cached.
 - **Your addon's own art** (`Interface\AddOns\<YourAddon>\...`, `.tga`, `.blp` or `.png`) is read
   from the addon's folder, fresh every time, so a new picture shows after a save.
 - **How:** the app reads the game's storage in the install's `Data` folder (`src\casc.js`), turns
