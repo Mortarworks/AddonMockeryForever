@@ -24,7 +24,7 @@ the WoW install by itself.
 
 1. **Install Node.js** from https://nodejs.org (the LTS one). That's the only thing you need.
 2. **Download** `AddonMockeryForever-x.y.z.zip` from the
-   [Releases page](https://github.com/generalwrex/AddonMockeryForever/releases) and unzip it anywhere
+   [Releases page](https://github.com/Mortarworks/AddonMockeryForever/releases) and unzip it anywhere
    (not inside the game's AddOns folder).
 3. **Run `Addon Mockery Forever.exe`.** It isn't signed, so Windows may warn you the first time:
    "More info", then "Run anyway".
@@ -342,7 +342,7 @@ https://donorbox.org/generalwrex (also the ♥ link in the launcher and on the l
 ## Files
 
 What you use sits at the top; the source is in `src\`. The repository is
-https://github.com/generalwrex/AddonMockeryForever (MIT, see `LICENSE`); releases there carry a
+https://github.com/Mortarworks/AddonMockeryForever (MIT, see `LICENSE`); releases there carry a
 ready-to-run zip with the exe. `.gitignore` keeps out:
 
 - `Addons\` (links to real addons), `addons.json` and `settings.json` (yours);
