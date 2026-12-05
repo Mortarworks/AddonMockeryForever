@@ -155,7 +155,16 @@ The generic fake game is meant to run other people's addons too, not only your o
   use those templates too (`src\xmlui.js`, `src\generic\xml.lua`). Common Blizzard templates
   (`ItemButton`, `ContainerFrameItemButtonTemplate`, `InputScrollFrameTemplate`,
   `PanelTabButtonTemplate`, `IconSelectorPopupFrameTemplate`, `LargeMoneyInputFrameTemplate`) are
-  small stand-ins with the real child keys (`src\generic\templates.lua`).
+  small stand-ins with the real child keys (`src\generic\templates.lua`). Intrinsic handlers
+  (`intrinsicOrder="precall"` / `"postcall"`) run around the frame's own, like in game.
+- **ScrollBox lists:** Blizzard's own ScrollBox code runs (`CreateScrollBoxListLinearView` / `GridView`,
+  `CreateDataProvider`, `ScrollUtil.InitScrollBoxListWithScrollBar`, element initializers and
+  factories, scroll to index), with stand-ins for its templates (`EventFrame`, `EventButton`,
+  `WowScrollBox`, `WowScrollBoxList`, `MinimalScrollBar`, `WowTrimScrollBar`) and
+  `C_XMLUtil.GetTemplateInfo` for row sizes (`src\generic\scrollbox.lua`). Only the rows in view
+  exist and are drawn (clipped to the box); clicking a scroll bar arrow on the page scrolls a step.
+  Those scroll frames get OnSizeChanged and OnUpdate from the fake game each time step; the page
+  has no mouse wheel yet.
 - **Every item exists:** an item ID the fake game doesn't know becomes a made-up item the first
   time it's asked for ("Item 10259", common, question-mark icon, Miscellaneous/Junk), so every item
   API answers it and `Item:ContinueOnItemLoad` fires, like in game.
@@ -461,6 +470,8 @@ The files:
     colors, fonts).
   - `api.lua`: the common API and the game windows.
   - `templates.lua`: stand-ins for Blizzard XML templates addons inherit (real child keys).
+  - `scrollbox.lua`: the ScrollBox system's template stand-ins, `C_XMLUtil.GetTemplateInfo`, and
+    OnSizeChanged / OnUpdate for scroll frames.
   - `start.lua`: logging in.
 - `src\launcher\`: the exe's source (`Launcher.cs`), `build.ps1`, `make-icon.ps1` and `icon.ico`.
 - `src\node_modules\`: fengari 0.1.5 (MIT) with readline-sync, sprintf-js and tmp.

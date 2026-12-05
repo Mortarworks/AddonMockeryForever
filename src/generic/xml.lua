@@ -7,6 +7,7 @@
 
 XML_TEMPLATES = {}
 local INTRINSIC = {}
+MOCK_XML_INTRINSIC = INTRINSIC -- (C_XMLUtil.GetTemplateInfo in scrollbox.lua reads it)
 
 local FRAME_TAGS = {}
 for t in ("Frame Button CheckButton EditBox ScrollFrame Slider StatusBar GameTooltip Cooldown Model PlayerModel DressUpModel "
@@ -98,6 +99,42 @@ local function Anchors(o, node, parent)
   end
 end
 
+-- intrinsicOrder="precall" / "postcall" (EventFrame, EventButton...): the intrinsic's handler runs
+-- before / after the frame's own one, whatever the frame (or later SetScript / HookScript) sets.
+-- The frame keeps its own handlers apart (GetScript returns those) and _scripts holds the mix.
+local function Rebuild(o, n)
+  local intr, own = rawget(o, "_intr"), rawget(o, "_intrOwn")
+  local i, u = intr[n], own[n]
+  if not i then o._scripts[n] = u return end
+  o._scripts[n] = function(...)
+    for _, f in ipairs(i.precall) do f(...) end
+    local r1, r2 = nil, nil
+    if u then r1, r2 = u(...) end
+    for _, f in ipairs(i.postcall) do f(...) end
+    return r1, r2
+  end
+end
+local function AddIntrinsic(o, n, fn, order)
+  local intr = rawget(o, "_intr")
+  if not intr then
+    intr = {}
+    local own = {}
+    for k, v in pairs(o._scripts) do own[k] = v end
+    rawset(o, "_intr", intr)
+    rawset(o, "_intrOwn", own)
+    rawset(o, "SetScript", function(self, s, f) own[s] = f Rebuild(self, s) end)
+    rawset(o, "GetScript", function(self, s) return own[s] end)
+    rawset(o, "HookScript", function(self, s, f)
+      local old = own[s]
+      own[s] = old and function(...) old(...) return f(...) end or f
+      Rebuild(self, s)
+    end)
+  end
+  intr[n] = intr[n] or { precall = {}, postcall = {} }
+  table.insert(intr[n][order], fn)
+  Rebuild(o, n)
+end
+
 local function Handler(o, h, file)
   local a, fn = h.a
   if a["function"] then fn = _G[a["function"]]
@@ -110,6 +147,7 @@ local function Handler(o, h, file)
     fn = code()
   end
   if not fn then return end
+  if a.intrinsicOrder == "precall" or a.intrinsicOrder == "postcall" then AddIntrinsic(o, h.t, fn, a.intrinsicOrder) return end
   local old = o.GetScript and o:GetScript(h.t)
   if old and a.inherit == "prepend" then local new = fn fn = function(...) new(...) return old(...) end
   elseif old and a.inherit == "append" then local new = fn fn = function(...) old(...) return new(...) end end
@@ -247,6 +285,8 @@ local function ApplyTemplates(o, list, parent, file, seen)
     if node and not (seen and seen[name]) then
       seen = seen or {}
       seen[name] = true
+      -- a template made with an intrinsic type (<EventButton name="X" virtual="true">): that first
+      if INTRINSIC[node.t] then ApplyTemplates(o, node.t, parent, file, seen) end
       ApplyTemplates(o, node.a.inherits, parent, file, seen)
       Apply(o, node, parent, file)
     end
@@ -254,7 +294,9 @@ local function ApplyTemplates(o, list, parent, file, seen)
 end
 
 local function FireLoad(f)
-  local fn = f.GetScript and f:GetScript("OnLoad")
+  -- (_scripts: with any intrinsic OnLoad around the frame's own)
+  local s = rawget(f, "_scripts")
+  local fn = s and s.OnLoad or (f.GetScript and f:GetScript("OnLoad"))
   if fn then Run(fn, f) end
 end
 

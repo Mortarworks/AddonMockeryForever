@@ -12,7 +12,7 @@
     { "name": "Bagnon", "known": 0 },
     { "name": "Questie", "known": 0, "with": ["QuestieDB"] },
     { "name": "Auctionator", "known": 0 },
-    { "name": "BetterBags", "known": 1, "slow": true },
+    { "name": "BetterBags", "known": 0, "slow": true },
     { "name": "TitanAlts", "with": ["TitanAmmo", "TitanAttributesMulti", "TitanBag", "TitanClock", "TitanCurrenciesMulti", "TitanFarmBuddy", "TitanGold", "TitanLocation", "TitanLootType", "TitanMailClassic", "TitanPerformance", "TitanPost", "TitanProfessionsMulti", "TitanReagents", "TitanRegen", "TitanRepair", "TitanReputations", "TitanSpacer", "TitanTrashCash", "TitanUI", "TitanVolume", "TitanWeaponSkills", "TitanXP", "TitanPanelXPP"], "run": ["/titan"], "known": 0 },
     { "name": "TitanClassic", "known": 0 },
     { "name": "BagBrother", "known": 0 },

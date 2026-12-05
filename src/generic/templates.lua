@@ -115,7 +115,14 @@ Add(E("Frame", { name = "IconSelectorPopupFrameTemplate", mixin = "IconSelectorP
         E("Button", { parentKey = "OkayButton", inherits = "UIPanelButtonTemplate" }, { Size(78, 22), Anchors(At("BOTTOMRIGHT", -94, 12)) }),
         E("Button", { parentKey = "CancelButton", inherits = "UIPanelButtonTemplate" }, { Size(78, 22), Anchors(At("BOTTOMRIGHT", -11, 12)) })),
     }),
-    E("Frame", { parentKey = "IconSelector", mixin = "SelectorMixin, ScrollBoxSelectorMixin" }, { Anchors(At("TOPLEFT", 21, -87), At("BOTTOMRIGHT", -21, 36)) })),
+    E("Frame", { parentKey = "IconSelector", mixin = "SelectorMixin, ScrollBoxSelectorMixin" }, {
+      Anchors(At("TOPLEFT", 21, -87), At("BOTTOMRIGHT", -21, 36)),
+      -- its grid list and bar (WowScrollBoxList / MinimalScrollBar from scrollbox.lua)
+      Frames(
+        E("Frame", { parentKey = "ScrollBox", inherits = "WowScrollBoxList" }, { Anchors(At("TOPLEFT"), At("BOTTOMRIGHT", -20, 0)) }),
+        E("EventFrame", { parentKey = "ScrollBar", inherits = "MinimalScrollBar" }, {
+          Anchors(At("TOPLEFT", 8, 0, "$parent.ScrollBox", "TOPRIGHT"), At("BOTTOMLEFT", 8, 0, "$parent.ScrollBox", "BOTTOMRIGHT")) })),
+    })),
 }))
 
 -- A bottom tab (PanelTabButtonTemplate): Left/Middle/Right art, the Active and Highlight pieces,

@@ -66,6 +66,23 @@ do
   end
 end
 bit = { band = function(a, b) return math.floor(a) & math.floor(b) end }
+-- The game's Lua has math.round (Blizzard's MathUtil: Round = math.round); halves away from zero.
+math.round = math.round or function(x) if x >= 0 then return math.floor(x + 0.5) end return math.ceil(x - 0.5) end
+-- and the rest MathUtil takes from it (Clamp, Lerp, Saturate, Sign, PercentageBetween, Wrap)
+math.clamp = math.clamp or function(v, lo, hi) return math.min(math.max(v, lo), hi) end
+math.lerp = math.lerp or function(a, b, t) return a + (b - a) * t end
+math.normalize = math.normalize or function(v, a, b) if a == b then return 0 end return (v - a) / (b - a) end
+math.saturate = math.saturate or function(v) return math.min(math.max(v, 0), 1) end
+math.sign = math.sign or function(v) return v > 0 and 1 or v < 0 and -1 or 0 end
+math.wrap = math.wrap or function(v, lo, hi) local n = hi - lo if n == 0 then return lo end return lo + (v - lo) % n end
+-- and table.contains (TableUtil: tContains = table.contains)
+table.contains = table.contains or function(t, v) for _, x in pairs(t) do if x == v then return true end end return false end
+-- and table.removevalue (tDeleteItem): removes every v from the array, returns how many
+table.removevalue = table.removevalue or function(t, v)
+  local n = #t
+  for i = n, 1, -1 do if t[i] == v then table.remove(t, i) end end
+  return n - #t
+end
 -- Lua 5.1 formats floats with %d/%x by cutting them; 5.3 throws. Do it the 5.1 way.
 do
   local fmt = string.format

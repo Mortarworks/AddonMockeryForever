@@ -62,7 +62,7 @@ local function Collect(roots)
     seen[o] = true
     local l, r, t, b = Rect(o)
     if l and clip and (t < clip[4] - 1 or b > clip[3] + 1) then return end
-    if l and rawget(o, "_kind") == "ScrollFrame" then clip = { l, r, t, b } end
+    if l and (rawget(o, "_kind") == "ScrollFrame" or rawget(o, "_clipKids")) then clip = { l, r, t, b } end
     if l then
       local target = ClickTarget(o)
       items[#items + 1] = { id = IdOf(o), click = target and IdOf(target) or nil,

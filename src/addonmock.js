@@ -172,6 +172,21 @@ const BLIZZARD_UI = [
   'Blizzard_Menu/Mainline/MenuVariants.lua', 'Blizzard_Menu/Compositor.lua', 'Blizzard_Menu/Menu.lua',
   'Blizzard_Menu/DropdownButton.lua', 'Blizzard_Menu/MenuTemplates.lua', 'Blizzard_Menu/Mainline/MenuTemplates.lua',
   'Blizzard_Menu/MenuUtil.lua',
+  // The ScrollBox system (CreateScrollBoxListLinearView, CreateDataProvider, ScrollUtil, scroll bars)
+  // in Blizzard_SharedXML.toc order, then stand-ins for its XML templates (generic\scrollbox.lua).
+  'Blizzard_SharedXMLBase/TemplateInfoCache.lua', 'Blizzard_SharedXML/Mainline/InputUtil.lua', 'Blizzard_SharedXML/InputUtil.lua',
+  'Blizzard_SharedXML/Shared/Frame/EventFrame.lua', 'Blizzard_SharedXML/Shared/Frame/EventButton.lua',
+  'Blizzard_SharedXML/DataProvider.lua', 'Blizzard_SharedXML/IndexRangeDataProvider.lua', 'Blizzard_SharedXML/TreeListDataProvider.lua',
+  'Blizzard_SharedXML/Interpolator.lua',
+  'Blizzard_SharedXML/Shared/Scroll/ScrollUtil.lua', 'Blizzard_SharedXML/Shared/Scroll/ScrollController.lua',
+  'Blizzard_SharedXML/Shared/Scroll/ScrollBoxPadding.lua', 'Blizzard_SharedXML/Shared/Scroll/ScrollBoxViewUtil.lua',
+  'Blizzard_SharedXML/Shared/Scroll/ScrollBoxStride.lua', 'Blizzard_SharedXML/Shared/Scroll/ScrollBoxView.lua',
+  'Blizzard_SharedXML/Shared/Scroll/ScrollBoxListView.lua', 'Blizzard_SharedXML/Shared/Scroll/ScrollBoxLinearView.lua',
+  'Blizzard_SharedXML/Shared/Scroll/ScrollBoxBiaxalView.lua', 'Blizzard_SharedXML/Shared/Scroll/ScrollBoxTreeView.lua',
+  'Blizzard_SharedXML/Shared/Scroll/ScrollBoxSequenceView.lua', 'Blizzard_SharedXML/Shared/Scroll/ScrollBoxGridView.lua',
+  'Blizzard_SharedXML/Shared/Scroll/ScrollBox.lua', 'Blizzard_SharedXML/Shared/Scroll/ScrollBar.lua',
+  'Blizzard_SharedXML/Shared/Scroll/ScrollTemplates.lua', 'Blizzard_SharedXML/Shared/Scroll/TrimScrollBar.lua',
+  'Blizzard_SharedXML/Shared/Scroll/MinimalScrollBar.lua', '@scrollbox.lua',
   // Item buttons (ItemButtonMixin, SetItemButtonTexture...) and the icon selector's SelectorMixin,
   // for the template stand-ins in generic	emplates.lua.
   'Blizzard_ItemButton/Shared/ItemButtonTemplate.lua', 'Blizzard_ItemButton/Mainline/ItemButtonTemplate.lua',

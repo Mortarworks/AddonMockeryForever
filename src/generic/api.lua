@@ -250,6 +250,7 @@ function Mixin(o, ...) for i = 1, select("#", ...) do local m = select(i, ...) i
 -- The game's secure-call helpers (the fake game has no taint, so they just call).
 securecallfunction = securecallfunction or function(fn, ...) return fn(...) end
 securecall = securecall or function(fn, ...) if type(fn) == "string" then fn = _G[fn] end return fn(...) end
+securecallmethod = rawget(_G, "securecallmethod") or function(obj, name, ...) return obj[name](obj, ...) end
 secureexecuterange = secureexecuterange or function(t, fn, ...) for k, v in pairs(t) do fn(k, v, ...) end end
 issecure = issecure or function() return false end
 issecurevariable = issecurevariable or function() return true, nil end
@@ -290,7 +291,10 @@ function FontMethods:SetShadowOffset() end
 function FontMethods:GetShadowOffset() return 1, -1 end
 function FontMethods:SetJustifyH(j) self._justify = j end
 function FontMethods:SetJustifyV(j) self._justifyV = j end
-function FontMethods:SetSpacing() end
+function FontMethods:GetJustifyH() return self._justify or "CENTER" end
+function FontMethods:GetJustifyV() return self._justifyV or "MIDDLE" end
+function FontMethods:SetSpacing(s) self._spacing = s end
+function FontMethods:GetSpacing() return self._spacing or 0 end
 function FontMethods:GetName() return self._name end
 function FontMethods:GetObjectType() return "Font" end
 function FontMethods:IsObjectType(t) return t == "Font" end
