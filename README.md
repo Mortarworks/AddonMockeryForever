@@ -122,12 +122,24 @@ The generic fake game is meant to run other people's addons too, not only your o
   downloaded UI code, plus Blizzard's 27,000 global strings from your install (`ITEM_QUALITY0_DESC`
   and the like), WoW's Lua 5.1 extras (`strsplit`, `loadstring`, `bit`, degree-based `sin`...),
   Forever's project constants (`WOW_PROJECT_ID` 18, Camelot), the standard colors and fonts.
+- **The Settings API:** Blizzard's own `Settings` code (`Settings.RegisterCanvasLayoutCategory`,
+  `RegisterAddOnCategory`, `GetCategory`, `OpenToCategory`, settings and layouts) runs on a small
+  stand-in for the Options window, so options pages (AceConfigDialog's `AddToBlizOptions` too)
+  register like in game, and opening one shows its panel inside an Options window.
+- **Lua errors count:** an error caught by the game's error handler (`geterrorhandler`, used by Ace3
+  and many libraries) or in a click or slash command shows in chat and is listed as a problem
+  (once; AceLocale's "Missing entry" warnings stay in chat, and a missing game API gets its
+  stand-in instead).
 - **Unknown APIs don't stop an addon:** a call Forever doesn't have is flagged, and its stand-in
   works as a function, a table and a value, so the addon keeps loading and you see everything
   that's missing at once.
 - **Your code editor:** `file.lua:123` in the Log opens that line in your editor (VS Code, Cursor,
   Windsurf, VSCodium, Sublime Text, Notepad++, or the Windows default; pick it in the sidebar), and
   "Open the addon in the editor" opens the addon's folder.
+- **The third-party check:** `node src	hird-party.js` runs the other people's addons listed in
+  `src	hird-party.json` that you have installed (opening the windows each one lists, like
+  `/wse options`) and compares their problems with what's known: "worse" means a change to the
+  fake game broke one. `--slow` adds the slow ones; names pick just those.
 
 ## Game art
 
@@ -173,8 +185,10 @@ Blizzard's art is in it.
     node src\addonmock.js list                           the addons in Addons
     node src\addonmock.js link <addon folder> [--copy]   put one in Addons (a junction, or a copy)
     node src\addonmock.js update-docs                    Forever's API docs: fetch what changed
-    node src\addonmock.js <addon...> [--test folder] [--out page.html] [--chat] [--live [port]] [--open] [--no-watch] [--no-art] [--strict-port] [--parent <pid>]
+    node src\addonmock.js <addon...> [--test folder] [--out page.html] [--chat] [--live [port]] [--open] [--no-watch] [--no-art] [--strict-port] [--parent <pid>] [--run "/cmd"]...
 
+- **`--run "/cmd"`:** after logging in, type this slash command and snap what's open (as often as
+  you like, in order), e.g. `--run "/wse options"`.
 - **`--chat`:** prints the chat after a test run. **`--out`:** where the scenes page goes.
 - **`--no-art`:** don't use the game's art and fonts from your install (the plain look).
 - **`--remote`:** live, locked with a secret key, with a phone link through a Cloudflare quick

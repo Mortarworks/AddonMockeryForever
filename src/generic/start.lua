@@ -20,5 +20,11 @@ CHAT[#CHAT + 1] = "|cffffd100[Addon Mockery Forever]|r " .. table.concat(LOADED_
 -- (Game APIs the fake game had to stand in for are listed on the page, not in chat.)
 -- A scene for the test run: whatever is on screen after logging in.
 Snap("After logging in", "What " .. table.concat(LOADED_ADDONS or { ADDON_NAME }, ", ") .. " shows on its own after logging in.", ShownWindows())
+-- --run "/cmd": each slash command in turn, then a scene of what's open.
+for _, line in ipairs(MOCK_RUN or {}) do
+  LiveCommand(line)
+  Settle()
+  Snap("After " .. line, "What's open after typing " .. line .. ".", ShownWindows())
+end
 -- For --chat on the command line.
 OUTPUT_CHAT = table.concat(CHAT, "\n")

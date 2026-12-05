@@ -5,6 +5,11 @@
 unpack = table.unpack
 table.maxn = table.maxn or function(t) local n = 0 for k in pairs(t) do if type(k) == "number" and k > n then n = k end end return n end
 tinsert, tremove, wipe = table.insert, table.remove, function(t) for k in pairs(t) do t[k] = nil end return t end
+table.wipe = wipe
+-- Lua 5.1 keeps these (WoW too): table.getn, table.setn, getn.
+table.getn = table.getn or function(t) return #t end
+table.setn = table.setn or function() end
+getn = getn or table.getn
 setfenv = function(f) return f end
 bit = { band = function(a, b) return math.floor(a) & math.floor(b) end }
 -- Lua 5.1 formats floats with %d/%x by cutting them; 5.3 throws. Do it the 5.1 way.
@@ -135,6 +140,58 @@ function Obj:SetText(t)
 end
 function Obj:GetText() return self._text end
 function Obj:GetFontString() return rawget(self, "_fs") end
+-- Animation groups (CreateAnimationGroup / CreateAnimation): they keep their settings and scripts
+-- and play instantly: Play runs OnPlay, then OnFinished; Stop runs OnStop. Nothing moves on screen.
+local function AnimObject(kind, owner)
+  local a = { _kind = kind, _owner = owner, _scripts = {}, _anims = {}, _settings = {} }
+  return setmetatable(a, { __index = function(t, k)
+    if type(k) ~= "string" then return nil end
+    local key = k:match("^Set(.+)$")
+    if key then return function(self, v) self._settings[key] = v end end
+    key = k:match("^Get(.+)$") or k:match("^Is(.+)$")
+    if key then return function(self) return self._settings[key] end end
+    return function() end
+  end })
+end
+local function AnimScript(a, what, ...) local fn = a._scripts[what] if fn then fn(a, ...) end end
+function Obj:CreateAnimationGroup(name)
+  local g = AnimObject("AnimationGroup", self)
+  g._name = name
+  function g:GetParent() return self._owner end
+  function g:GetName() return self._name end
+  function g:SetScript(what, fn) self._scripts[what] = fn end
+  function g:GetScript(what) return self._scripts[what] end
+  function g:HookScript(what, fn) local old = self._scripts[what] self._scripts[what] = function(...) if old then old(...) end fn(...) end end
+  function g:CreateAnimation(kind, aname)
+    local a = AnimObject(kind or "Animation", self)
+    a._name = aname
+    function a:GetParent() return self._owner end
+    function a:GetRegionParent() return self._owner._owner end
+    function a:GetName() return self._name end
+    function a:SetScript(what, fn) self._scripts[what] = fn end
+    function a:GetScript(what) return self._scripts[what] end
+    function a:GetObjectType() return self._kind end
+    table.insert(self._anims, a)
+    return a
+  end
+  function g:GetAnimations() return table.unpack(self._anims) end
+  function g:IsPlaying() return self._playing == true end
+  function g:Play()
+    self._playing = true
+    AnimScript(self, "OnPlay")
+    for _, a in ipairs(self._anims) do AnimScript(a, "OnPlay") AnimScript(a, "OnFinished") end
+    self._playing = false
+    AnimScript(self, "OnFinished")
+  end
+  function g:Restart() self:Play() end
+  function g:Stop() if self._playing then self._playing = false end AnimScript(self, "OnStop") end
+  function g:Finish() self:Stop() end
+  function g:Pause() end
+  function g:IsPaused() return false end
+  function g:IsDone() return not self._playing end
+  function g:GetObjectType() return "AnimationGroup" end
+  return g
+end
 function Obj:SetNumeric() end
 function Obj:SetChecked(v) self._checked = v and true or false end
 function Obj:GetChecked() return self._checked end
@@ -402,8 +459,24 @@ local function Template(f, template)
     f.TitleText = new("FontString", f); f.TitleText:SetPoint("TOP", 0, -5)
     f.Bg = new("Texture", f); f.Bg:SetAllPoints()
   end
-  if template:find("UIPanelButtonTemplate") then f._normal = new("Texture", f); f._normal:SetAllPoints() end
+  if template:find("UIPanelButtonTemplate") then
+    f._normal = new("Texture", f); f._normal:SetAllPoints()
+    -- Its label fontstring exists from the start (GetFontString, .Text, <name>Text), like in game.
+    f._fs = new("FontString", f); f._fs:SetPoint("CENTER"); f.Text = f._fs
+    local n = f.GetName and f:GetName()
+    if n then _G[n .. "Text"] = f._fs end
+  end
   if template:find("UICheckButtonTemplate") then f:SetSize(26, 26); f.Text = new("FontString", f) end
+  -- OptionsSliderTemplate (and the Minimal one): 144x17, a caption above, min/max labels below.
+  if template:find("OptionsSliderTemplate") or template:find("MinimalSliderTemplate") then
+    f:SetSize(144, 17)
+    local n = f.GetName and f:GetName()
+    for key, at in pairs({ Text = { "BOTTOM", "TOP", 0, 0 }, Low = { "TOPLEFT", "BOTTOMLEFT", -4, 3 }, High = { "TOPRIGHT", "BOTTOMRIGHT", 4, 3 } }) do
+      local fs = new("FontString", f); fs:SetPoint(at[1], f, at[2], at[3], at[4])
+      f[key] = fs
+      if n then _G[n .. key] = fs end
+    end
+  end
   if template:find("UIPanelCloseButton") then f:SetSize(24, 24); f._label = "X"; CloseOnClick(f) end
   if template:find("CharacterStatFrameCategoryTemplate") then f.Title = new("FontString", f); f.Title:SetPoint("CENTER") end
   if template:find("BackdropTemplate") then f.SetBackdrop = function(self, b) self._backdrop = b end end
@@ -488,7 +561,21 @@ end
 UISpecialFrames, SlashCmdList = {}, {}
 CHAT = {}
 print = function(...) local t = {} for i = 1, select("#", ...) do t[#t + 1] = tostring((select(i, ...))) end CHAT[#CHAT + 1] = table.concat(t, " ") end
-function geterrorhandler() return function(e) CHAT[#CHAT + 1] = "LUA ERROR " .. tostring(e) end end
+-- The game's error handler (Ace3 and many libraries send caught errors here): the error shows in
+-- chat like the error frame, and counts as a problem once, except
+-- - a call to a game API the fake game didn't have yet: it gets its stand-in now (listed with the
+--   stand-ins) and works from then on, like in game;
+-- - AceLocale's "Missing entry for" warnings: in chat only, they don't stop anything.
+local handled = {}
+local function ErrorHandler(e)
+  e = tostring(e)
+  if MockLearn and MockLearn(e) then return end
+  CHAT[#CHAT + 1] = "LUA ERROR " .. e
+  if e:find("Missing entry for '", 1, true) or handled[e] then return end
+  handled[e] = true
+  if Problem then Problem("Lua error: " .. e) end
+end
+function geterrorhandler() return ErrorHandler end
 function seterrorhandler() end
 
 ------------------------------------------------------------------------

@@ -250,9 +250,13 @@ local function Settle(n) if Pump then for _ = 1, n or 6 do Pump(1) end end end
 -- Run addon code from the page: the generic fake game's MockCall learns missing APIs; otherwise a
 -- plain pcall. Errors show in chat as LUA ERROR.
 local function Try(label, fn, ...)
-  if MockCall then return MockCall(label, fn, ...) end
+  if MockCall then
+    local ok, err = MockCall(label, fn, ...)
+    if not ok and err then Problem("Lua error (" .. label .. "): " .. tostring(err)) end
+    return ok
+  end
   local ok, err = pcall(fn, ...)
-  if not ok then CHAT[#CHAT + 1] = "LUA ERROR (" .. label .. "): " .. tostring(err) end
+  if not ok then CHAT[#CHAT + 1] = "LUA ERROR (" .. label .. "): " .. tostring(err) Problem("Lua error (" .. label .. "): " .. tostring(err)) end
   return ok
 end
 

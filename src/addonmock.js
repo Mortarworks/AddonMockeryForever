@@ -161,7 +161,12 @@ const BLIZZARD_UI = [
   'Blizzard_SharedXMLBase/ButtonStateBehavior.lua', 'Blizzard_SharedXMLBase/RegionLayoutManager.lua',
   'Blizzard_SharedXML/TimeUtil.lua', 'Blizzard_SharedXML/FormattingUtil.lua', 'Blizzard_SharedXML/NineSlice.lua',
   'Blizzard_SharedXML/Mainline/NineSliceLayouts.lua', 'Blizzard_SharedXML/SharedTooltipTemplates.lua',
-  'Blizzard_SharedXML/Mainline/UIDropDownMenu.lua',
+  'Blizzard_SharedXML/Mainline/UIDropDownMenu.lua', 'Blizzard_SharedXML/EventUtil.lua',
+  // The Settings API (Options > AddOns) on a small stand-in for the panel itself.
+  '@settings-panel.lua',
+  'Blizzard_Settings_Shared/Blizzard_Category.lua', 'Blizzard_Settings_Shared/Blizzard_Setting.lua',
+  'Blizzard_Settings_Shared/Blizzard_SettingsLayouts.lua', 'Blizzard_Settings_Shared/Blizzard_Settings.lua',
+  'Blizzard_Settings_Shared/Blizzard_SettingsInbound.lua', 'Blizzard_Settings_Shared/Blizzard_SettingsRegistrar.lua',
 ];
 function boot(opts) {
   const { lua, lauxlib, lualib, to_luastring } = loadFengari();
@@ -220,6 +225,7 @@ function boot(opts) {
   const getString = name => { lua.lua_getglobal(L, to_luastring(name)); const s = lua.lua_isstring(L, -1) ? lua.lua_tojsstring(L, -1) : ''; lua.lua_pop(L, 1); return s; };
 
   setString('TOC_VERSION', addons[0].version);
+  exec('MOCK_RUN = ' + (opts.run && opts.run.length ? '{ ' + opts.run.map(c => JSON.stringify(c)).join(', ') + ' }' : 'nil'), 'run');
   setString('TOC_TITLE', addons[0].title);
   setString('ADDON_NAME', addons[0].name);
   exec(`LOADED_ADDONS = { ${addons.map(a => JSON.stringify(a.name)).join(', ')} }
@@ -261,11 +267,17 @@ ADDON_META = { ${addons.map(a => `[${JSON.stringify(a.name)}] = { Version = ${JS
     const keep = 'local __keep = { CreateFrame = CreateFrame, Rect = Rect, print = print, GameTooltip = GameTooltip, UIParent = UIParent }';
     const restore = 'for k, v in pairs(__keep) do _G[k] = v end';
     for (const f of BLIZZARD_UI) {
-      const file = path.join(ui, ...f.split('/'));
+      const file = f.startsWith('@') ? path.join(__dirname, 'generic', f.slice(1)) : path.join(ui, ...f.split('/'));
       if (!fs.existsSync(file)) continue;
       setString('__SRC', fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
-      try { exec(`${keep}\nlocal fn = load(__SRC, "@Blizzard/${f}")\nif fn then pcall(fn, "${f.split('/')[0]}", {}) end\n${restore}`, 'Blizzard UI'); blizzardUi++; } catch (e) {}
+      const run = `local fn, err = load(__SRC, "@Blizzard/${f}")
+local ok = fn ~= nil
+if fn then ok, err = pcall(fn, "${f.split('/')[0]}", {}) end
+if not ok then MOCK_UI_FAILED = (MOCK_UI_FAILED or "") .. ${JSON.stringify(f)} .. ": " .. tostring(err) .. "\\n" end`;
+      try { exec(`${keep}\n${run}\n${restore}`, 'Blizzard UI'); blizzardUi++; } catch (e) {}
     }
+    // ADDONMOCK_DEBUG_UI=1 lists the Blizzard files that failed to run (they're skipped quietly).
+    if (process.env.ADDONMOCK_DEBUG_UI) { const failed = getString('MOCK_UI_FAILED'); console.log(failed ? 'Blizzard UI files that failed:\n' + failed : 'Blizzard UI files: all ran'); }
     // What the Forever client itself sets up next: project and expansion constants, colors, fonts.
     try { exec(fs.readFileSync(path.join(__dirname, 'generic', 'after-ui.lua'), 'utf8'), 'after-ui.lua'); } catch (e) { console.log('after-ui.lua: ' + e.message); }
     // What the game does at startup with that code: EventRegistry takes any event name.
@@ -827,6 +839,7 @@ module.exports = { run, live, boot, listAddons, allAddons, linkAddon, findAddon,
 //   --strict-port    live: fail if the port is taken instead of using the next free one
 //   --no-art         don't use the game's own art and fonts from your install (plain look)
 //   --remote         live, locked with a secret key, plus a Cloudflare quick tunnel for a phone link
+//   --run "/cmd"     generic test run: after logging in, run this slash command and snap what's open (repeatable)
 function parseArgs(argv) {
   const opts = { folders: [], chat: false, live: false, port: 8766, out: undefined, watch: true, open: false, copy: false };
   for (let i = 0; i < argv.length; i++) {
@@ -842,6 +855,7 @@ function parseArgs(argv) {
     else if (a === '--live') { opts.live = true; if (/^\d+$/.test(argv[i + 1] || '')) opts.port = Number(argv[++i]); }
     else if (a === '--parent') { opts.parent = Number(argv[++i]); if (!opts.parent) throw new Error('--parent needs a process id'); }
     else if (a === '--strict-port') opts.strictPort = true;
+    else if (a === '--run') { const c = argv[++i]; if (!c) throw new Error('--run needs a slash command'); (opts.run = opts.run || []).push(c); }
     else if (a === '--help' || a === '-h') opts.help = true;
     else if (a.startsWith('--')) throw new Error('unknown option ' + a);
     else opts.folders.push(a);
@@ -862,7 +876,7 @@ if (require.main === module) {
   const usage = [
     'usage: addonmock list',
     '       addonmock link <addon folder> [--copy]',
-    '       addonmock <addon...> [--test folder] [--out page.html] [--chat] [--live [port]] [--open] [--no-watch] [--no-art]',
+    '       addonmock <addon...> [--test folder] [--out page.html] [--chat] [--live [port]] [--open] [--no-watch] [--no-art] [--run "/cmd"]...',
     '  addons by name (from the Addons folder) or by path; without a test folder the generic fake game loads',
     '  them from their .toc and lists the game APIs they were missing'].join('\n');
   let opts;
@@ -893,7 +907,7 @@ if (require.main === module) {
   catch (e) { console.log(e.message); process.exit(2); }
   if (opts.live) live({ ...where, port: opts.port, watch: opts.watch, open: opts.open, parent: opts.parent, strictPort: opts.strictPort, art: opts.art, remote: opts.remote });
   else {
-    const result = run({ ...where, out: opts.out && path.resolve(opts.out), chat: opts.chat || !!process.env.SHOW_CHAT, art: opts.art });
+    const result = run({ ...where, out: opts.out && path.resolve(opts.out), chat: opts.chat || !!process.env.SHOW_CHAT, art: opts.art, run: opts.run });
     process.exitCode = result.problems.length ? 1 : 0;
   }
 }

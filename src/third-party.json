@@ -1,0 +1,17 @@
+{
+  "comment": "Other people's addons for the third-party check (node src/third-party.js). name = the folder in AddOns, run = slash commands to type after logging in, known = problems they have today (lower it when the fake game gets better), slow = only with --slow.",
+  "addons": [
+    { "name": "WowSimsExporter", "run": ["/wse options", "/wse"], "known": 0 },
+    { "name": "Titan", "known": 7 },
+    { "name": "Teleportal", "known": 0 },
+    { "name": "DisenchanterPlus", "known": 0 },
+    { "name": "ForeverDungeonJournal", "known": 0 },
+    { "name": "ProfessionMaster", "known": 0 },
+    { "name": "SentiCurse", "known": 0 },
+    { "name": "ScreenshotMode", "known": 0 },
+    { "name": "Bagnon", "known": 2 },
+    { "name": "Questie", "known": 2 },
+    { "name": "Auctionator", "known": 1 },
+    { "name": "BetterBags", "known": 7, "slow": true }
+  ]
+}
