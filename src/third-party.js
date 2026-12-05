@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Addon Mockery Forever: the third-party check. Runs other people's addons (the ones in
-// third-party.json that you have installed) in the generic fake game, opens the windows each one
-// lists, and compares the problems with what's known. A fake-game change that breaks one of them
-// shows up as "worse"; one that fixes something as "better" (lower its "known" number then).
+// third-party.json that you have installed) in the generic fake game, with the addons its "with"
+// names (plug-ins, a data addon), opens the windows each one lists, and compares the problems with
+// what's known. A fake-game change that breaks one of them shows up as "worse"; one that fixes
+// something as "better" (lower its "known" number then).
 //
 //   node src/third-party.js            every installed one
 //   node src/third-party.js Bagnon     just these
@@ -26,9 +27,12 @@ function one(a) {
   return new Promise(resolve => {
     const dir = dirOf(a.name);
     if (!dir) return resolve({ a, skip: 'not installed' });
-    const cli = [path.join(__dirname, 'addonmock.js'), dir, '--out', path.join(out, a.name + '.html')];
+    // "with": other installed addons loaded together with it (plug-ins, or a data addon it reads)
+    const extra = (a.with || []).map(dirOf);
+    if (extra.some(d => !d)) return resolve({ a, skip: 'not installed: ' + (a.with || []).filter(n => !dirOf(n)).join(', ') });
+    const cli = [path.join(__dirname, 'addonmock.js'), dir, ...extra, '--out', path.join(out, a.name + '.html')];
     for (const c of a.run || []) cli.push('--run', c);
-    execFile(process.execPath, cli, { timeout: (a.slow ? 15 : 4) * 60000, maxBuffer: 64 << 20 }, (err, stdout) => {
+    execFile(process.execPath, [...(a.node || []), ...cli], { timeout: (a.slow ? 15 : 4) * 60000, maxBuffer: 64 << 20 }, (err, stdout) => {
       const m = /problems: (\d+)/.exec(stdout || '');
       if (!m) return resolve({ a, fail: (err && err.message) || 'no result' });
       const lines = (stdout.split(/\r?\n/).filter(l => /^(PROBLEM|NOT IN)/.test(l)));

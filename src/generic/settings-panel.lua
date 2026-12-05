@@ -16,8 +16,12 @@ title:SetPoint("TOP", 0, -6)
 title:SetText(SETTINGS_TITLE or "Options")
 panel.NineSlice = { Text = title }
 
--- The category list (SettingsCategoryListMixin's part the API reaches).
-local list = { all = {}, groups = {} }
+-- The category list (SettingsCategoryListMixin's part the API reaches): a frame, panel.CategoryList,
+-- like in game (addons hook its OnShow).
+local list = CreateFrame("Frame", nil, panel)
+list:SetPoint("TOPLEFT", 18, -60); list:SetPoint("BOTTOMLEFT", 18, 40); list:SetWidth(200)
+list.all, list.groups = {}, {}
+panel.CategoryList = list
 function list:GetAllCategories() return self.all end
 function list:GetOrCreateGroup(text, order)
   for _, g in ipairs(self.groups) do if g.text == text then return g end end

@@ -23,7 +23,16 @@ const FOLDER = 'Interface/AddOns/Blizzard_APIDocumentationGenerated';
 const HEADERS = { 'User-Agent': 'addon-mockery-forever', 'Accept': 'application/vnd.github+json' };
 
 const readState = () => { try { return JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch (e) { return { files: {} }; } };
-const indexFile = () => (fs.existsSync(INDEX) ? INDEX : null);
+// Bumped when buildIndex reads more out of the docs: an older index is rebuilt from the docs on disk.
+const INDEX_FORMAT = 5;
+const indexFile = () => {
+  if (!fs.existsSync(INDEX)) return null;
+  try {
+    const head = fs.readFileSync(INDEX, 'utf8').slice(0, 300);
+    if (!head.includes(`format ${INDEX_FORMAT}`) && fs.existsSync(FILES)) buildIndex(readState().build || '');
+  } catch (e) {}
+  return INDEX;
+};
 
 async function getJson(url) {
   const r = await fetch(url, { headers: HEADERS });
@@ -38,7 +47,8 @@ async function update(opts = {}) {
   const head = await getJson(`https://api.github.com/repos/${REPO}/commits/${BRANCH}`);
   const build = String(head.commit && head.commit.message || '').split('\n')[0].trim();
   state.checkedAt = Date.now();
-  if (!opts.force && state.commit === head.sha && indexFile() && state.ui && Object.keys(state.ui).length) {
+  // (Blizzard's .toc files came later: an install without them fetches them once)
+  if (!opts.force && state.commit === head.sha && indexFile() && state.ui && Object.keys(state.ui).some(p => /\.toc$/i.test(p))) {
     fs.writeFileSync(STATE, JSON.stringify(state, null, 1));
     return { status: 'up to date', build: state.build, changed: 0 };
   }
@@ -63,9 +73,10 @@ async function update(opts = {}) {
   for (const n of Object.keys(state.files)) if (!names.has(n)) { delete state.files[n]; try { fs.unlinkSync(path.join(FILES, n)); } catch (e) {} changed++; }
   // Blizzard's UI code (FrameXML and the rest): what it defines (SetBackdrop, StaticPopup_Show,
   // mixin methods...) is part of Forever too, just not of the C API the docs above describe.
-  // One listing of the whole branch, then only the Lua files that changed.
+  // One listing of the whole branch, then only the Lua (and .toc) files that changed. The tocs say
+  // which files Forever loads: only those count as Forever's (buildIndex).
   const tree = await getJson(`https://api.github.com/repos/${REPO}/git/trees/${head.sha}?recursive=1`);
-  const uiFiles = (tree.tree || []).filter(x => x.type === 'blob' && /\.lua$/i.test(x.path) && x.path.startsWith('Interface/') && !x.path.includes('APIDocumentationGenerated'));
+  const uiFiles = (tree.tree || []).filter(x => x.type === 'blob' && /\.(lua|toc)$/i.test(x.path) && x.path.startsWith('Interface/') && !x.path.includes('APIDocumentationGenerated'));
   state.ui = state.ui || {};
   let uiChanged = 0;
   for (let i = 0; i < uiFiles.length; i += 16) {
@@ -118,7 +129,10 @@ function buildIndex(build) {
   run(`DOCS = {}
     APIDocumentation = { AddDocumentationTable = function(self, t) DOCS[#DOCS + 1] = t end }
     local function any() return setmetatable({}, { __index = function(t, k) local v = any(); rawset(t, k, v); return v end }) end
-    Enum = any(); Constants = any()`, 'setup');
+    Enum = any(); Constants = any()
+    -- C-side counts some Constants tables read (Forever's containers: bags 1-4, reagent bag 5,
+    -- CharacterBankTab 6-14, AccountBankTab 15-23)
+    NUM_BAG_SLOTS, NUM_REAGENTBAG_SLOTS, NUM_CHARACTERBANK_SLOTS, NUM_ACCOUNTBANK_SLOTS = 4, 1, 9, 9`, 'setup');
   const files = fs.existsSync(FILES) ? fs.readdirSync(FILES).filter(f => /\.lua$/i.test(f)) : [];
   for (const f of files) {
     const src = fs.readFileSync(path.join(FILES, f), 'utf8');
@@ -143,13 +157,21 @@ function buildIndex(build) {
   let docs = [];
   try { docs = JSON.parse(lua.lua_tojsstring(L, -1)); } catch (e) { docs = []; }
 
-  const out = { build: build || readState().build || '?', fn: {}, methods: {}, types: {}, enums: {}, events: {} };
+  const out = { build: build || readState().build || '?', fn: {}, methods: {}, types: {}, enums: {}, consts: {}, events: {} };
   const ret = list => (list || []).map(r => [r.Name || '', r.Type || '', !!r.Nilable]);
   for (const d of docs) {
     for (const t of d.Tables || []) {
       if (t.Type === 'Enumeration') {
         const e = {}; for (const fld of t.Fields || []) if (fld.Name != null) e[fld.Name] = typeof fld.EnumValue === 'number' ? fld.EnumValue : 0;
         out.enums[t.Name] = e;
+      } else if (t.Type === 'Constants') {
+        // Constants.InventoryConstants.NumBagSlots and the like (values that are plain numbers/strings)
+        // A flavor's table (QuestLogConstsMainlineCamelot) is what the game shows as QuestLogConsts.
+        const names = [t.Name, t.Name.replace(/(_?(Mainline|Camelot|Shared))+$/, '')];
+        for (const n of new Set(names)) {
+          const c = out.consts[n] = out.consts[n] || {};
+          for (const v of t.Values || []) if (v.Name != null && ['number', 'string', 'boolean'].includes(typeof v.Value)) c[v.Name] = v.Value;
+        }
       } else if (t.Type === 'Structure') {
         out.types[t.Name] = { k: 'Structure', f: (t.Fields || []).map(fl => [fl.Name || '', fl.Type || '', !!fl.Nilable]) };
       }
@@ -166,7 +188,29 @@ function buildIndex(build) {
     for (const ev of d.Events || []) if (ev.LiteralName) out.events[ev.LiteralName] = true;
   }
   // What Blizzard's UI code defines: global functions and methods (X:Name / X.Name).
-  out.ui = { fn: {}, methods: {} };
+  // Only files Forever loads count: a Blizzard toc that leaves a file out on Forever (toc-rules.js)
+  // keeps its names out; a file no toc lists counts (we can't tell).
+  out.ui = { fn: {}, methods: {}, called: {}, alias: {}, ccalled: {} };
+  const tocRules = require('./toc-rules.js');
+  const listed = new Map(); // lower-case full path -> loaded on Forever by any toc
+  const tocs = dir => {
+    let list = [];
+    try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const e of list) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) tocs(p);
+      else if (/\.toc$/i.test(e.name)) {
+        const text = fs.readFileSync(p, 'utf8'), all = tocRules.tocLoads(text);
+        for (const line of text.split(/\r?\n/)) {
+          const { file, load } = tocRules.tocLine(line);
+          if (!file || !/\.lua$/i.test(file)) continue;
+          const key = path.join(dir, ...file.split('/')).toLowerCase();
+          listed.set(key, (listed.get(key) || false) || (all && load));
+        }
+      }
+    }
+  };
+  tocs(UI);
   const walk = dir => {
     let list = [];
     try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
@@ -174,20 +218,33 @@ function buildIndex(build) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
       else if (/\.lua$/i.test(e.name)) {
+        if (listed.get(p.toLowerCase()) === false) continue;
         const src = fs.readFileSync(p, 'utf8');
         for (const m of src.matchAll(/^function\s+([A-Za-z_]\w*)\s*\(/gm)) out.ui.fn[m[1]] = 1;
         for (const m of src.matchAll(/^([A-Za-z_]\w*)\s*=\s*function\b/gm)) out.ui.fn[m[1]] = 1;
+        // Old names that just hand over to a C_ function (Deprecated_*.lua: "function GetAutoCompleteRealms()
+        // return C_AutoComplete.GetAutoCompleteRealms() end", "PlaySound = C_Sound.PlaySound"): the stand-in calls that.
+        for (const m of src.matchAll(/^function\s+([A-Za-z_]\w*)\s*\(([^)]*)\)\s*\r?\n\s*return\s+(C_\w+\.\w+)\s*\(\s*([^)]*?)\s*\)\s*;?\s*\r?\n\s*end\b/gm))
+          if (m[2].replace(/\s/g, '') === m[4].replace(/\s/g, '')) out.ui.alias[m[1]] = m[3];
+        for (const m of src.matchAll(/^([A-Za-z_]\w*)\s*=\s*(C_\w+\.\w+)\s*;?\s*$/gm)) { out.ui.alias[m[1]] = m[2]; out.ui.fn[m[1]] = 1; }
         for (const m of src.matchAll(/^function\s+[A-Za-z_][\w.]*[:.]([A-Za-z_]\w*)\s*\(/gm)) out.ui.methods[m[1]] = 1;
         // methods hung on frames at runtime: "self.SetFrameRef = SecureHandlerMethod_SetFrameRef"
         // (only when the right side is a function defined in this file)
         const fns = new Set([...src.matchAll(/^(?:local\s+)?function\s+([A-Za-z_]\w*)\s*\(/gm)].map(m => m[1]));
         for (const m of src.matchAll(/\b[A-Za-z_]\w*\.([A-Z]\w*)\s*=\s*([A-Za-z_]\w*)\s*;?\s*$/gm)) if (fns.has(m[2])) out.ui.methods[m[1]] = 1;
+        // What Blizzard's own UI calls is real in Forever even when the API docs leave it out
+        // (GetProfessions, tooltip:IsOwned): global calls (not this file's locals) and method calls.
+        const locals = new Set([...src.matchAll(/\blocal\s+function\s+([A-Za-z_]\w*)/g)].map(m => m[1]));
+        for (const m of src.matchAll(/(?<![\w.:])([A-Z][A-Za-z0-9_]*)\s*\(/g)) if (!locals.has(m[1])) out.ui.called[m[1]] = 1;
+        for (const m of src.matchAll(/:([A-Z][A-Za-z0-9_]*)\s*\(/g)) out.ui.methods[m[1]] = 1;
+        // and the C_ functions it calls (C_PetJournal.GetPetInfoBySpeciesID), docs or not
+        for (const m of src.matchAll(/(?<![\w.:])(C_[A-Za-z0-9_]+\.[A-Za-z_]\w*)\s*\(/g)) out.ui.ccalled[m[1]] = 1;
       }
     }
   };
   walk(UI);
   fs.mkdirSync(DOCS, { recursive: true });
-  fs.writeFileSync(INDEX, `-- Generated by Addon Mockery Forever from Blizzard's API docs (${out.build}). Don't edit.\nMOCK_API = ${toLua(out)}\n`);
+  fs.writeFileSync(INDEX, `-- Generated by Addon Mockery Forever from Blizzard's API docs (${out.build}), format ${INDEX_FORMAT}. Don't edit.\nMOCK_API = ${toLua(out)}\n`);
   return { functions: Object.keys(out.fn).length, methods: Object.keys(out.methods).length, enums: Object.keys(out.enums).length,
     structures: Object.keys(out.types).length, uiFunctions: Object.keys(out.ui.fn).length, uiMethods: Object.keys(out.ui.methods).length };
 }

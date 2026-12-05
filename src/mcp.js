@@ -62,7 +62,7 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { id: { type: 'number' }, text: { type: 'string' }, enter: { type: 'boolean', description: 'Press Enter after (default true)' } }, required: ['id', 'text'] } },
   { name: 'command', description: 'Run a slash command the addon registered, e.g. /wsgs finder.',
     inputSchema: { type: 'object', properties: { line: { type: 'string' } }, required: ['line'] } },
-  { name: 'event', description: 'Fire a game event, e.g. BANKFRAME_OPENED, MERCHANT_SHOW, AUCTION_HOUSE_SHOW (the game window opens with it).',
+  { name: 'event', description: 'Open or close one of the game's own windows like a player would (toggle-bank, toggle-vendor, toggle-mail, toggle-auction, toggle-character, toggle-bags, toggle-spellbook, toggle-talents, toggle-questlog, toggle-map, toggle-social, toggle-gamemenu: the real events fire in order), or fire any game event by name (BANKFRAME_OPENED, PLAYER_REGEN_DISABLED...).',
     inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } },
   { name: 'escape', description: 'Press Escape: closes the top window.', inputSchema: { type: 'object', properties: {} } },
   { name: 'reload', description: 'Reload the addon (like /reload). Happens by itself when its files change.', inputSchema: { type: 'object', properties: {} } },

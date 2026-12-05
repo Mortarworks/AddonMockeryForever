@@ -17,6 +17,7 @@ const CACHE = path.join(HOME, 'gameart');
 const ATLAS_DB = 897470, ATLAS_MEMBER_DB = 897532; // file ids of UiTextureAtlas / UiTextureAtlasMember
 const LOADING_DB = 1266541;
 const GLOBALSTRINGS_DB = 1394440; // GlobalStrings: BaseTag, TagText, Flags // LoadingScreens: field 4 = the 16:9 picture's file id
+const GLOBALCOLOR_DB = 4328468; // GlobalColor: BaseTag, Color (ARGB as a signed number)
 // Fonts the page uses: the default UI font and the numbers / chat font.
 const FONTS = { friz: 'FRIZQT__.TTF', arialn: 'ARIALN.TTF' };
 
@@ -266,6 +267,37 @@ class GameArt {
       return lua;
     } catch (e) { return ''; }
   }
+  // Blizzard's named UI colors (TOOLTIP_DEFAULT_COLOR...), from the game's GlobalColor table, as
+  // Lua that makes C_UIColor.GetColors answer them (Blizzard's Color.lua turns them into globals).
+  globalColorsLua() {
+    if (!this.open()) return '';
+    const file = path.join(this.dir(), 'globalcolors.lua');
+    try {
+      if (fs.existsSync(file)) return fs.readFileSync(file, 'utf8');
+      const t = require('./db2.js').read(this.casc.byId(GLOBALCOLOR_DB));
+      const n = x => Math.round(x / 255 * 10000) / 10000;
+      const lines = [];
+      for (const r of t.records) {
+        const k = t.string(r, 0), v = r.values[1] >>> 0;
+        if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) lines.push(`{"${k}",${n((v >>> 16) & 255)},${n((v >>> 8) & 255)},${n(v & 255)},${n((v >>> 24) & 255)}},`);
+      }
+      const lua = `-- Blizzard's UI colors from this install (${this.build}); made by Addon Mockery Forever.
+MOCK_UI_COLORS = {
+${lines.join('\n')}
+}
+C_UIColor = rawget(_G, "C_UIColor") or {}
+if rawget(C_UIColor, "GetColors") == nil then
+  function C_UIColor.GetColors()
+    local out = {}
+    for i, c in ipairs(MOCK_UI_COLORS) do out[i] = { baseTag = c[1], color = { r = c[2], g = c[3], b = c[4], a = c[5] } } end
+    return out
+  end
+end
+`;
+      fs.writeFileSync(file, lua);
+      return lua;
+    } catch (e) { return ''; }
+  }
   // Lua for the fake game: MOCK_FONT_WIDTHS = { friz = {[32] = 0.25, ...}, arialn = {...} }.
   fontWidthsLua() {
     const parts = [];
@@ -281,6 +313,8 @@ class GameArt {
     for (const f of frames || []) {
       if (f.atlas) { const a = this.atlas(f.atlas); if (a) f.at = a; }
       if (f.tex !== undefined && f.tex !== null && !f.at) { const k = this.key(f.tex); if (k) f.art = k; }
+      // a game window's portrait: an atlas (classicon-mage) or a texture path; "unit:..." is drawn by the page
+      if (f.portraitTex && !/^unit:/.test(f.portraitTex)) { const a = this.atlas(f.portraitTex); if (a) f.portraitAt = a; else { const k = this.key(f.portraitTex); if (k) f.portraitArt = k; } }
       if (f.bd) {
         const e = this.key(f.bd.edge), b = this.key(f.bd.bg);
         if (e) f.bd.edgeArt = e;
@@ -475,6 +509,8 @@ class GameArt {
     for (const s of scenes || []) for (const f of s.frames || []) {
       if (f.art) keys.add(f.art);
       if (f.at) keys.add(f.at.key);
+      if (f.portraitArt) keys.add(f.portraitArt);
+      if (f.portraitAt) keys.add(f.portraitAt.key);
       if (f.bd) { if (f.bd.edgeArt) keys.add(f.bd.edgeArt); if (f.bd.bgArt) keys.add(f.bd.bgArt); }
     }
     const images = {};

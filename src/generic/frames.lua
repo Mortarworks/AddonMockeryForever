@@ -1,6 +1,7 @@
 -- Addon Mockery Forever generic fake game: frames, layout and timers for loading any addon outside the game
 -- (fengari, Lua 5.3). Started as Gear Sync's test mock.
 -- Frames remember anchors and sizes so the test can tell what sticks out of the window.
+local debug = debug -- kept: addons don't get the debug library (addonmock.js hides it)
 
 unpack = table.unpack
 table.maxn = table.maxn or function(t) local n = 0 for k in pairs(t) do if type(k) == "number" and k > n then n = k end end return n end
@@ -10,7 +11,60 @@ table.wipe = wipe
 table.getn = table.getn or function(t) return #t end
 table.setn = table.setn or function() end
 getn = getn or table.getn
-setfenv = function(f) return f end
+-- Lua 5.1's ipairs reads the table raw (5.3's follows __index, so a table whose __index always
+-- answers would loop forever) and wants a table.
+do
+  local rawget, type = rawget, type
+  local function inext(t, i) i = i + 1 local v = rawget(t, i) if v ~= nil then return i, v end end
+  ipairs = function(t)
+    if type(t) ~= "table" then error("bad argument #1 to 'ipairs' (table expected, got " .. type(t) .. ")", 2) end
+    return inext, t, 0
+  end
+end
+-- Lua 5.1's setfenv/getfenv, which WoW has: an addon's "setfenv(1, ns.env)" keeps its globals
+-- private, like in game (in 5.3 a function's globals table is its _ENV upvalue). Every table handed
+-- to setfenv is listed in MOCK_ENVS so test scripts can still reach an addon's private globals.
+MOCK_ENVS = {}
+do
+  local function envIndex(f)
+    for i = 1, 255 do
+      local name = debug.getupvalue(f, i)
+      if name == nil then return nil end
+      if name == "_ENV" then return i end
+    end
+  end
+  local function target(f, level)
+    if type(f) == "number" then
+      if f == 0 then return nil end
+      local info = debug.getinfo(f + level, "f")
+      return info and info.func
+    end
+    return f
+  end
+  function setfenv(f, env)
+    local fn = target(f, 2)
+    if type(fn) ~= "function" or type(env) ~= "table" then return fn end
+    local i = envIndex(fn)
+    if i then
+      -- a cell of its own, so functions that shared the old one keep theirs (like 5.1)
+      local function cell() return env end
+      debug.upvaluejoin(fn, i, cell, 1)
+    end
+    if env ~= _G then
+      local known = false
+      for _, e in ipairs(MOCK_ENVS) do if e == env then known = true break end end
+      if not known then MOCK_ENVS[#MOCK_ENVS + 1] = env end
+    end
+    return fn
+  end
+  function getfenv(f)
+    local fn = target(f or 1, 2)
+    if type(fn) ~= "function" then return _G end
+    local i = envIndex(fn)
+    if i then local _, v = debug.getupvalue(fn, i) return v end
+    return _G
+  end
+end
 bit = { band = function(a, b) return math.floor(a) & math.floor(b) end }
 -- Lua 5.1 formats floats with %d/%x by cutting them; 5.3 throws. Do it the 5.1 way.
 do
@@ -29,19 +83,31 @@ NOW = 1000
 function time() return math.floor(NOW) end
 function GetTime() return NOW end
 date = os.date
+difftime = os.difftime -- the game has it as a global too
+-- fengari has no garbage collector calls (lua_gc not implemented); the game's collectgarbage works
+do
+  local gc = collectgarbage
+  collectgarbage = function(opt, ...)
+    local ok, a, b = pcall(gc, opt, ...)
+    if ok then return a, b end
+    if opt == "count" then return 0 end
+    return 0
+  end
+end
 
 ------------------------------------------------------------------------
 -- Frames
 ------------------------------------------------------------------------
-ALL = {}
+-- Every frame and region made (not "ALL": that global is Blizzard's string "All").
+MOCK_FRAMES = {}
 local Obj = {}
 local function noop() end
 local function new(kind, parent, name)
   local o = setmetatable({ _kind = kind, _parent = parent, _name = name, _points = {}, _shown = true,
     _scripts = {}, _children = {}, _regions = {}, _events = {}, _enabled = true }, Obj)
-  ALL[#ALL + 1] = o
+  MOCK_FRAMES[#MOCK_FRAMES + 1] = o
   if parent then
-    if kind == "Texture" or kind == "FontString" or kind == "MaskTexture" then table.insert(parent._regions, o)
+    if kind == "Texture" or kind == "FontString" or kind == "MaskTexture" or kind == "Line" then table.insert(parent._regions, o)
     else table.insert(parent._children, o) end
   end
   if name then _G[name] = o end
@@ -76,6 +142,10 @@ setmetatable(Obj, { __index = function(_, k)
   if part then return function(self, atlas) local p = Part(self, "_part" .. part .. "Texture", "Texture"); p._atlas = atlas end end
   part = k:match("^Get(%w*FontString)$")
   if part then return function(self) return Part(self, "_part" .. part, "FontString") end end
+  -- Not a method name in Forever (its API docs or Blizzard's UI code): nil, like in game, so
+  -- "if not frame.TopLeftCorner then" (NineSlice) and child keys work.
+  local api = rawget(_G, "MOCK_API")
+  if api and not (api.methods[k] or (api.ui and api.ui.methods and api.ui.methods[k])) then return nil end
   -- A method the fake frames don't have: noted (with what Forever's docs say) only when it's
   -- actually called, so "if frame.Something then" checks don't raise false alarms.
   return function(self, ...)
@@ -126,8 +196,9 @@ end
 function Obj:SetShown(v) if v then self:Show() else self:Hide() end end
 function Obj:IsShown() return self._shown end
 function Obj:IsVisible()
+  -- (raw fields: a parent that isn't a fake frame, like an API stand-in, ends the walk)
   local o = self
-  while o do if not o._shown then return false end o = o._parent end
+  while o do if not rawget(o, "_shown") then return false end o = rawget(o, "_parent") end
   return true
 end
 function Obj:SetText(t)
@@ -136,10 +207,19 @@ function Obj:SetText(t)
     if not rawget(self, "_fs") then self._fs = new("FontString", self) ; self._fs:SetPoint("CENTER") end
     self._fs._text = self._text
   end
-  if self._kind == "EditBox" then Fire(self, "OnTextChanged", true) end
+  if self._kind == "EditBox" then
+    -- userInput: typing on the live page (MOCK_TYPING) or a test script calling SetText itself;
+    -- addon code setting the text is not user input, like in game
+    local src = debug.getinfo(2, "S")
+    local user = MOCK_TYPING == self or (src and MOCK_TEST_CHUNKS and MOCK_TEST_CHUNKS[src.source]) or false
+    if MOCK_TYPING == self then MOCK_TYPING = nil end -- the handler's own SetText is code, not typing
+    Fire(self, "OnTextChanged", user and true or false)
+  end
 end
 function Obj:GetText() return self._text end
 function Obj:GetFontString() return rawget(self, "_fs") end
+-- SetFormattedText: SetText with string.format (a button gets its label font string too, like SetText).
+function Obj:SetFormattedText(fmt, ...) self:SetText(tostring(fmt):format(...)) end
 -- Animation groups (CreateAnimationGroup / CreateAnimation): they keep their settings and scripts
 -- and play instantly: Play runs OnPlay, then OnFinished; Stop runs OnStop. Nothing moves on screen.
 local function AnimObject(kind, owner)
@@ -316,6 +396,7 @@ function Obj:SetScrollChild(c)
 end
 function Obj:CreateTexture(_, layer) local t = new("Texture", self); t._layer = layer; return t end
 function Obj:CreateMaskTexture() return new("MaskTexture", self) end
+function Obj:CreateLine(_, layer) local l = new("Line", self); l._layer = layer; return l end
 function Obj:CreateFontString(_, layer, font) local t = new("FontString", self); t._font = font; return t end
 -- Looks, recorded for the preview
 function Obj:SetTextColor(r, g, b) self._tcolor = { r, g, b } end
@@ -341,6 +422,9 @@ function Obj:SetJustifyV(j) self._justifyV = j end
 function Obj:GetJustifyV() return self._justifyV or "MIDDLE" end
 function Obj:SetWordWrap(v) self._nowrap = not v or nil end
 function Obj:SetMaxLines(n) self._maxlines = n end
+-- Multi-line edit boxes wrap their text at their width, starting at the top left.
+function Obj:SetMultiLine(v) self._multiline = v and true or nil end
+function Obj:IsMultiLine() return rawget(self, "_multiline") or false end
 function Obj:SetBackdropColor(r, g, b, a) self._bdbg = { r, g, b, a or 1 } end
 function Obj:SetBackdropBorderColor(r, g, b, a) self._bdedge = { r, g, b, a or 1 } end
 function Obj:SetStatusBarColor(r, g, b) self._barcolor = { r, g, b } end
@@ -365,7 +449,15 @@ local function Norm(self, point, rel, relPoint, x, y)
   if type(relPoint) == "number" then relPoint, x, y = nil, relPoint, x end
   return { point = point, rel = rel or self._parent or UIParent, relPoint = relPoint or point, x = x or 0, y = y or 0 }
 end
-function Obj:SetPoint(...) table.insert(self._points, Norm(self, ...)) end
+-- Like the game, setting a point the frame already has replaces that anchor (in its place).
+function Obj:SetPoint(...)
+  local p = Norm(self, ...)
+  local key = tostring(p.point or "CENTER"):upper()
+  for i, q in ipairs(self._points) do
+    if tostring(q.point or "CENTER"):upper() == key then self._points[i] = p return end
+  end
+  table.insert(self._points, p)
+end
 function Obj:ClearAllPoints() self._points = {} end
 function Obj:SetAllPoints(rel)
   rel = rel or self._parent
@@ -397,6 +489,13 @@ function Rect(o, depth)
   end
   if #xs == 0 then return nil end
   local function Solve(list, size)
+    -- Both edges anchored on this side (TOP and BOTTOM, LEFT and RIGHT): they set it, whatever the
+    -- size or any middle anchor says (AceGUI's fill-height widgets: TOPLEFT + RIGHT + BOTTOM).
+    local lo, hi
+    for _, p in ipairs(list) do if p[1] == 0 then lo = p elseif p[1] == 1 then hi = p end end
+    -- Edges that cross (a scroll bar 16 in from both ends of a frame shorter than 32) leave no room:
+    -- like the game, the frame has no size there and draws nothing.
+    if lo and hi then if hi[2] < lo[2] then return lo[2], lo[2] end return lo[2], hi[2] end
     local a, b = list[1], nil
     for i = 2, #list do if list[i][1] ~= a[1] then b = list[i] end end
     -- An edge anchor plus a middle one (TOPLEFT + RIGHT) with a size of its own (set, or text's
@@ -466,7 +565,11 @@ local function Template(f, template)
     local n = f.GetName and f:GetName()
     if n then _G[n .. "Text"] = f._fs end
   end
-  if template:find("UICheckButtonTemplate") then f:SetSize(26, 26); f.Text = new("FontString", f) end
+  if template:find("UICheckButtonTemplate") then
+    f:SetSize(26, 26); f.Text = new("FontString", f)
+    local n = f.GetName and f:GetName()
+    if n then _G[n .. "Text"] = f.Text end -- $parentText, like the game's template
+  end
   -- OptionsSliderTemplate (and the Minimal one): 144x17, a caption above, min/max labels below.
   if template:find("OptionsSliderTemplate") or template:find("MinimalSliderTemplate") then
     f:SetSize(144, 17)
@@ -479,12 +582,56 @@ local function Template(f, template)
   end
   if template:find("UIPanelCloseButton") then f:SetSize(24, 24); f._label = "X"; CloseOnClick(f) end
   if template:find("CharacterStatFrameCategoryTemplate") then f.Title = new("FontString", f); f.Title:SetPoint("CENTER") end
-  if template:find("BackdropTemplate") then f.SetBackdrop = function(self, b) self._backdrop = b end end
+  -- BackdropTemplate: like BackdropTemplateMixin, a backdrop makes its nine pieces as keys
+  -- (TopLeftCorner ... Center), which addons recolor; the page draws the backdrop from _backdrop.
+  if template:find("BackdropTemplate") then
+    f.SetBackdrop = function(self, b)
+      self._backdrop = b
+      if not b or rawget(self, "Center") then return end
+      local e = tonumber(b.edgeSize) or 0
+      for key, at in pairs({ TopLeftCorner = { "TOPLEFT" }, TopRightCorner = { "TOPRIGHT" }, BottomLeftCorner = { "BOTTOMLEFT" },
+        BottomRightCorner = { "BOTTOMRIGHT" }, TopEdge = { "TOP" }, BottomEdge = { "BOTTOM" }, LeftEdge = { "LEFT" }, RightEdge = { "RIGHT" }, Center = {} }) do
+        local t = new("Texture", self)
+        t._layer = key == "Center" and "BACKGROUND" or "BORDER"
+        if key == "Center" then t:SetPoint("TOPLEFT", self, "TOPLEFT", e, -e) t:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -e, e)
+        elseif key:find("Corner") then t:SetSize(e, e) t:SetPoint(at[1], self, at[1])
+        elseif key == "TopEdge" or key == "BottomEdge" then t:SetHeight(e) t:SetPoint(at[1] .. "LEFT", self, at[1] .. "LEFT", e, 0) t:SetPoint(at[1] .. "RIGHT", self, at[1] .. "RIGHT", -e, 0)
+        else t:SetWidth(e) t:SetPoint("TOP" .. at[1], self, "TOP" .. at[1], 0, -e) t:SetPoint("BOTTOM" .. at[1], self, "BOTTOM" .. at[1], 0, e) end
+        rawset(self, key, t)
+      end
+    end
+  end
+  -- GameTooltipTemplate / SharedTooltipTemplate: their NineSlice border (NineSlicePanelMixin once
+  -- Blizzard's NineSlice.lua has loaded), which SharedTooltip_SetBackdropStyle lays out.
+  if (template:find("GameTooltipTemplate") or template:find("SharedTooltipTemplate")) and not rawget(f, "NineSlice") then
+    local ns = new("Frame", f); ns:SetAllPoints()
+    local mixin = rawget(_G, "NineSlicePanelMixin")
+    if type(mixin) == "table" then for k, v in pairs(mixin) do ns[k] = v end end
+    f.NineSlice = ns
+  end
   if template:find("InputBoxTemplate") then f._input = true end
   -- UIPanelScrollFrameTemplate (and the Input/Faux ones built on it), as in the game's
   -- SecureScrollTemplates.xml: the ScrollBar hangs OUTSIDE the frame's right edge, 16 wide,
   -- TOPLEFT at TOPRIGHT +6,-16 and BOTTOMLEFT at BOTTOMRIGHT +6,+16, its 18x16 up/down buttons
   -- just past its ends and the knob (18x24) at the top.
+  -- UIPanelScrollBarTemplate on its own (a Slider): its up/down arrows ($parentScrollUpButton...)
+  -- and thumb, like the game's; the arrows step the slider.
+  if template:find("UIPanelScrollBarTemplate") then
+    local n = f._name
+    f:SetWidth(16)
+    for key, at in pairs({ ScrollUpButton = { "BOTTOM", "TOP", "Up", -1 }, ScrollDownButton = { "TOP", "BOTTOM", "Down", 1 } }) do
+      local b = new("Button", f, n and n .. key)
+      b:SetSize(18, 16)
+      b:SetPoint(at[1], f, at[2])
+      b:SetNormalTexture("Interface\\Buttons\\UI-ScrollBar-Scroll" .. at[3] .. "Button-Up")
+      b._scripts.OnClick = function() local lo, hi = rawget(f, "_min") or 0, rawget(f, "_max") or 0 f:SetValue(math.max(lo, math.min(hi, (rawget(f, "_value") or 0) + at[4] * (rawget(f, "scrollStep") or 1)))) end
+      f[key] = b
+    end
+    local thumb = new("Texture", f, n and n .. "ThumbTexture")
+    thumb._tex = "Interface\\Buttons\\UI-ScrollBar-Knob"; thumb:SetSize(18, 24); thumb:SetPoint("TOP")
+    thumb._role = "ThumbTexture"; rawset(f, "_partThumbTexture", thumb)
+    f.ThumbTexture = thumb
+  end
   if template:find("UIPanelScrollFrameTemplate") or template:find("UIPanelInputScrollFrameTemplate") or template:find("FauxScrollFrameTemplate") then
     local n = f._name
     local bar = new("Slider", f, n and n .. "ScrollBar")
@@ -581,16 +728,75 @@ function seterrorhandler() end
 ------------------------------------------------------------------------
 -- Timers: run by hand from the scenario
 ------------------------------------------------------------------------
+-- Like the game, a timer waits its seconds of game time (NOW), and timers run in the order they
+-- come due: each Pump is 0.15 s, or up to the next timer when none is due sooner.
+-- AFTER = { {due, fn} }, TICKERS = handles { fn, due, every, left, dead }.
 AFTER, TICKERS = {}, {}
+local function Handle(s, fn, iterations)
+  local every = math.max(tonumber(s) or 0, 0)
+  local t = { fn = fn, every = every, due = NOW + every, left = iterations }
+  t.Cancel = function() t.dead = true end
+  t.IsCancelled = function() return t.dead == true end
+  TICKERS[#TICKERS + 1] = t
+  return t
+end
 C_Timer = {
-  After = function(s, fn) AFTER[#AFTER + 1] = fn end,
-  NewTicker = function(s, fn) local t = { fn = fn }; t.Cancel = function() t.dead = true end; TICKERS[#TICKERS + 1] = t; return t end,
+  After = function(s, fn) AFTER[#AFTER + 1] = { due = NOW + math.max(tonumber(s) or 0, 0), fn = fn } end,
+  NewTimer = function(s, fn) return Handle(s, fn, 1) end,
+  NewTicker = function(s, fn, iterations) return Handle(s, fn, iterations) end,
 }
 function Pump(n)
   for _ = 1, n or 1 do
     NOW = NOW + 0.15
-    local a = AFTER; AFTER = {}
-    for _, fn in ipairs(a) do fn() end
-    for _, t in ipairs(TICKERS) do if not t.dead then t.fn(t) end end
+    -- nothing due yet: game time skips ahead to the next timer (in order), so a test's Pump
+    -- still lets the next waiting timer run
+    -- (only one-shot timers, After / NewTimer, skip time ahead; repeating tickers just run when due)
+    local nextDue
+    for _, a in ipairs(AFTER) do if not nextDue or a.due < nextDue then nextDue = a.due end end
+    for _, t in ipairs(TICKERS) do if not t.dead and t.left == 1 and (not nextDue or t.due < nextDue) then nextDue = t.due end end
+    if nextDue and nextDue > NOW then NOW = nextDue end
+    local due, wait = {}, {}
+    for _, a in ipairs(AFTER) do if a.due <= NOW + 1e-9 then due[#due + 1] = a else wait[#wait + 1] = a end end
+    AFTER = wait
+    -- like the game: an error in one timer is reported and the others still run
+    for _, a in ipairs(due) do PumpCall("timer", a.fn) end
+    local live = {}
+    for _, t in ipairs(TICKERS) do
+      if not t.dead and t.due <= NOW + 1e-9 then
+        t.due = math.max(t.due + t.every, NOW)
+        if t.left then t.left = t.left - 1; if t.left <= 0 then t.dead = true end end
+        PumpCall("ticker", t.fn, t)
+      end
+      if not t.dead then live[#live + 1] = t end
+    end
+    TICKERS = live
+  end
+end
+function PumpCall(label, fn, ...)
+  local ok, err
+  if MockCall then ok, err = MockCall(label, fn, ...) else ok, err = pcall(fn, ...) end
+  if not ok and err then
+    if not MockCall then CHAT[#CHAT + 1] = "LUA ERROR (" .. label .. "): " .. tostring(err) end
+    if Problem then Problem("Lua error (" .. label .. "): " .. tostring(err)) end
+  end
+end
+
+-- EnumerateFrames(): every frame (not textures or font strings) in the order made.
+local FRAME_INDEX = setmetatable({}, { __mode = "k" })
+local REGION_KIND = { Texture = true, FontString = true, MaskTexture = true, Line = true, AnimationGroup = true, Animation = true }
+function EnumerateFrames(current)
+  local start = 1
+  if current then
+    local i = FRAME_INDEX[current]
+    if not (i and MOCK_FRAMES[i] == current) then
+      for k, o in ipairs(MOCK_FRAMES) do FRAME_INDEX[o] = k end
+      i = FRAME_INDEX[current]
+    end
+    if not i then return nil end
+    start = i + 1
+  end
+  for k = start, #MOCK_FRAMES do
+    local o = MOCK_FRAMES[k]
+    if not REGION_KIND[rawget(o, "_kind")] then FRAME_INDEX[o] = k return o end
   end
 end

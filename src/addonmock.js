@@ -39,8 +39,12 @@ function findAddon(nameOrPath) {
   if (fs.existsSync(path.join(nameOrPath, '.')) && fs.readdirSync(nameOrPath).some(f => /\.toc$/i.test(f))) return path.resolve(nameOrPath);
   const inAddons = path.join(ADDONS, nameOrPath);
   if (fs.existsSync(inAddons)) return inAddons;
-  const known = listAddons().find(a => a.name.toLowerCase() === String(nameOrPath).toLowerCase());
+  const want = String(nameOrPath).toLowerCase();
+  const known = listAddons().find(a => a.name.toLowerCase() === want);
   if (known) return known.dir;
+  // also the game's own AddOns folder, like the page's addon list
+  const installed = allAddons().find(a => a.name.toLowerCase() === want);
+  if (installed) return installed.dir;
   throw new Error(`no addon "${nameOrPath}" (not a folder with a .toc, and not in ${ADDONS})`);
 }
 // Your settings (settings.json next to the app, not in git): background, editor...
@@ -145,7 +149,7 @@ function listAddons() {
 // Load the fake game and the addon(s). Returns what the run and live modes need.
 // One addon: its test folder (from opts.test or addons.json), or the generic game. Several: the
 // generic game, each addon with its own namespace, loaded in the order given.
-let FONT_LUA = null, GS_LUA = null;
+let FONT_LUA = null, GS_LUA = null, GC_LUA = null;
 // Blizzard's shared UI files the generic fake game runs, in load order (paths under
 // apidocs\ui\Interface\AddOns, downloaded by apidocs.js).
 const BLIZZARD_UI = [
@@ -153,21 +157,81 @@ const BLIZZARD_UI = [
   'Blizzard_SharedXMLBase/Mixin.lua', 'Blizzard_SharedXMLBase/TableUtil.lua', 'Blizzard_SharedXMLBase/FunctionUtil.lua',
   'Blizzard_SharedXMLBase/MathUtil.lua', 'Blizzard_SharedXMLBase/Flags.lua', 'Blizzard_SharedXMLBase/EnumUtil.lua',
   'Blizzard_SharedXMLBase/Color.lua', 'Blizzard_SharedXMLBase/CallbackRegistry.lua', 'Blizzard_SharedXMLBase/CallbackRegistrant.lua',
-  'Blizzard_SharedXMLBase/GlobalCallbackRegistry.lua', 'Blizzard_SharedXMLBase/Pools.lua', 'Blizzard_SharedXMLBase/FrameUtil.lua',
+  'Blizzard_SharedXMLBase/GlobalCallbackRegistry.lua', 'Blizzard_SharedXMLBase/SecureTypes.lua', 'Blizzard_SharedXMLBase/FrameUtil.lua', 'Blizzard_SharedXMLBase/ProxyUtil.lua', 'Blizzard_SharedXMLBase/Pools.lua',
   'Blizzard_SharedXMLBase/AnchorUtil.lua', 'Blizzard_SharedXMLBase/TextureUtil.lua', 'Blizzard_SharedXMLBase/Rectangle.lua',
   'Blizzard_SharedXMLBase/Event.lua', 'Blizzard_SharedXMLBase/TimerUtil.lua', 'Blizzard_SharedXMLBase/TimedCallback.lua',
   'Blizzard_SharedXMLBase/ObjectUpdater.lua', 'Blizzard_SharedXMLBase/LocaleUtil.lua', 'Blizzard_SharedXMLBase/ErrorUtil.lua',
   'Blizzard_SharedXMLBase/AddOnUtil.lua', 'Blizzard_SharedXMLBase/FrameFactory.lua', 'Blizzard_SharedXMLBase/TaggableObject.lua',
   'Blizzard_SharedXMLBase/ButtonStateBehavior.lua', 'Blizzard_SharedXMLBase/RegionLayoutManager.lua',
+  'Blizzard_SharedXML/Mainline/SoundKitConstants.lua', 'Blizzard_SharedXML/Mainline/Sound.lua', // SOUNDKIT, PlaySound = C_Sound.PlaySound
   'Blizzard_SharedXML/TimeUtil.lua', 'Blizzard_SharedXML/FormattingUtil.lua', 'Blizzard_SharedXML/NineSlice.lua',
   'Blizzard_SharedXML/Mainline/NineSliceLayouts.lua', 'Blizzard_SharedXML/SharedTooltipTemplates.lua',
-  'Blizzard_SharedXML/Mainline/UIDropDownMenu.lua', 'Blizzard_SharedXML/EventUtil.lua',
+  'Blizzard_SharedXML/Mainline/UIDropDownMenu.lua', '@dropdown-lists.lua', 'Blizzard_SharedXML/EventUtil.lua',
+  // The modern menu system (Menu, MenuUtil.CreateContextMenu...), as Blizzard_Menu.toc loads it on Forever.
+  'Blizzard_Menu/MenuConstants.lua', 'Blizzard_Menu/Mainline/MenuConstants.lua', 'Blizzard_Menu/MenuVariants.lua',
+  'Blizzard_Menu/Mainline/MenuVariants.lua', 'Blizzard_Menu/Compositor.lua', 'Blizzard_Menu/Menu.lua',
+  'Blizzard_Menu/DropdownButton.lua', 'Blizzard_Menu/MenuTemplates.lua', 'Blizzard_Menu/Mainline/MenuTemplates.lua',
+  'Blizzard_Menu/MenuUtil.lua',
+  // Item buttons (ItemButtonMixin, SetItemButtonTexture...) and the icon selector's SelectorMixin,
+  // for the template stand-ins in generic	emplates.lua.
+  'Blizzard_ItemButton/Shared/ItemButtonTemplate.lua', 'Blizzard_ItemButton/Mainline/ItemButtonTemplate.lua',
+  'Blizzard_SharedXML/Shared/Selector/Blizzard_SelectorUI.lua', 'Blizzard_SharedXML/Shared/Selector/Blizzard_ScrollBoxSelector.lua',
+  // ChatFrameUtil (InsertLink, OpenChat...), as Blizzard_ChatFrameBase.toc loads it on Forever.
+  'Blizzard_ChatFrameBase/Shared/ChatFrameConstants.lua', 'Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua',
+  'Blizzard_ChatFrameBase/Mainline/ChatFrameUtilOverrides.lua', 'Blizzard_ChatFrameBase/Camelot/ChatFrameUtilOverrides.lua',
+  // ItemLocation (ItemLocation:CreateFromBagAndSlot...), from Blizzard_ObjectAPI.
+  'Blizzard_ObjectAPI/Mainline/ItemLocation.lua',
+  // The money input boxes' mixins (LargeMoneyInputFrameMixin...), from Blizzard_MoneyFrame.
+  'Blizzard_MoneyFrame/Shared/MoneyInputFrame.lua', 'Blizzard_MoneyFrame/Mainline/MoneyInputFrame.lua',
   // The Settings API (Options > AddOns) on a small stand-in for the panel itself.
   '@settings-panel.lua',
   'Blizzard_Settings_Shared/Blizzard_Category.lua', 'Blizzard_Settings_Shared/Blizzard_Setting.lua',
   'Blizzard_Settings_Shared/Blizzard_SettingsLayouts.lua', 'Blizzard_Settings_Shared/Blizzard_Settings.lua',
   'Blizzard_Settings_Shared/Blizzard_SettingsInbound.lua', 'Blizzard_Settings_Shared/Blizzard_SettingsRegistrar.lua',
+  // The game's own windows (bags, spellbook and talents, map and quest log, Friends, game menu) as
+  // stand-ins, with Blizzard's Escape handling, the map's data provider base (MapCanvasDataProviderMixin)
+  // and PlayerSpellsUtil running on them.
+  'Blizzard_GameMenuEsc/Blizzard_GameMenuEsc.lua', 'Blizzard_MapCanvas/MapCanvas_DataProviderBase.lua', '@game-panels.lua', 'Blizzard_FrameXMLUtil/Mainline/PlayerSpellsUtil.lua',
+  // The windows you open at an NPC (bank, vendor, mailbox, Auction House) and the character
+  // window, opened through Blizzard's PlayerInteractionFrameManager like in game.
+  'Blizzard_UIPanels_Game/Shared/PlayerInteractionFrameManager.lua', '@game-windows.lua',
 ];
+const xmlui = require('./xmlui.js');
+const tocRules = require('./toc-rules.js');
+// WoW's Lua 5.1 reads an unknown escape in a quoted string ("[\(", "\x") as the letter itself;
+// fengari's 5.3 refuses to load the file. Only files that have one are rewritten.
+function lua51Escapes(src) {
+  if (!/\\[^abfnrtv\\"'\r\n0-9]/.test(src)) return src;
+  let out = '', i = 0, changed = false;
+  const n = src.length;
+  const longEnd = j => { const m = /^\[(=*)\[/.exec(src.slice(j, j + 64)); if (!m) return -1; const e = src.indexOf(']' + m[1] + ']', j); return e < 0 ? n : e + m[1].length + 2; };
+  while (i < n) {
+    const c = src[i];
+    if (c === '-' && src[i + 1] === '-') {
+      let j = longEnd(i + 2);
+      if (j < 0) { j = src.indexOf('\n', i); if (j < 0) j = n; }
+      out += src.slice(i, j); i = j; continue;
+    }
+    if (c === '[') { const j = longEnd(i); if (j > 0) { out += src.slice(i, j); i = j; continue; } }
+    if (c === '"' || c === "'") {
+      let j = i + 1, s = c;
+      while (j < n && src[j] !== c && src[j] !== '\n') {
+        if (src[j] === '\\' && j + 1 < n) {
+          const d = src[j + 1];
+          if (/[abfnrtv\\"'\r\n0-9]/.test(d)) s += '\\' + d; else { s += d; changed = true; }
+          j += 2; continue;
+        }
+        s += src[j++];
+      }
+      out += s + (j < n ? src[j] : ''); i = j + 1; continue;
+    }
+    out += c; i++;
+  }
+  return changed ? out : src;
+}
+// Every "## Key: value" line of a .toc (X-... keys too), for GetAddOnMetadata, as Lua table fields.
+const tocMeta = toc => [...toc.matchAll(/^##[ \t]*([\w-]+)[ \t]*:[ \t]*([^\r\n]*?)[ \t\r]*$/gm)]
+  .filter(m => m[1] !== 'Version' && m[1] !== 'Title').map(m => `[${JSON.stringify(m[1])}] = ${JSON.stringify(m[2])}, `).join('');
 function boot(opts) {
   const { lua, lauxlib, lualib, to_luastring } = loadFengari();
   let dirs = (opts.addons || [opts.addon]).map(findAddon);
@@ -186,13 +250,21 @@ function boot(opts) {
       const tocName = pickToc(dir);
       const text = tocName ? fs.readFileSync(path.join(dir, tocName), 'utf8') : '';
       const deps = [];
-      for (const m of text.matchAll(/^##\s*(?:Dependencies|RequiredDeps|Dep\w*)\s*:\s*(.+)$/gmi)) deps.push(...m[1].split(',').map(s => s.trim()).filter(Boolean));
+      // [ \t] not \s: an empty "## RequiredDeps:" must not take the next line as its value
+      for (const m of text.matchAll(/^##[ \t]*(?:Dependencies|RequiredDeps|Dep\w*)[ \t]*:[ \t]*(.+)$/gmi)) deps.push(...m[1].split(',').map(s => s.trim()).filter(Boolean));
       for (const d of deps) {
         if (/^Blizzard_/i.test(d)) continue;
         known = known || allAddons(dirs);
         const hit = known.find(k => k.name.toLowerCase() === d.toLowerCase());
         if (hit) add(hit.dir, chain.concat(path.basename(dir)));
         else depProblems.push(`${path.basename(dir)} needs ${d}, which isn't installed (install it, or check its .toc's dependencies)`);
+      }
+      // ## OptionalDeps that are loading too go first, like in game (Questie after QuestieDB)
+      for (const m of text.matchAll(/^##[ \t]*OptionalDeps[ \t]*:[ \t]*(.+)$/gmi)) {
+        for (const d of m[1].split(',').map(s => s.trim().toLowerCase()).filter(Boolean)) {
+          const hit = dirs.find(x => path.basename(x).toLowerCase() === d);
+          if (hit) add(hit, chain.concat(path.basename(dir)));
+        }
       }
       out.push(dir);
     };
@@ -216,9 +288,38 @@ function boot(opts) {
   const title = single ? (config.title || addons[0].title) : addons.map(a => a.title).join(' + ');
 
   const L = lauxlib.luaL_newstate(); lualib.luaL_openlibs(L);
+  // C_EncodingUtil's compression (generic\encoding.lua): node's zlib, like the game's.
+  // MOCK_ZLIB(true|false, data, method 0 deflate / 1 zlib / 2 gzip, level 0 default / 1 speed / 2 size)
+  lua.lua_pushjsfunction(L, L => {
+    const pack = lua.lua_toboolean(L, 1), src = Buffer.from(lauxlib.luaL_checklstring(L, 2));
+    const method = lauxlib.luaL_optinteger(L, 3, 0), level = lauxlib.luaL_optinteger(L, 4, 0);
+    const zlib = require('zlib');
+    const opt = { level: level === 1 ? 1 : level === 2 ? 9 : -1 };
+    let out;
+    try {
+      out = pack ? (method === 1 ? zlib.deflateSync(src, opt) : method === 2 ? zlib.gzipSync(src, opt) : zlib.deflateRawSync(src, opt))
+        : (method === 1 ? zlib.inflateSync(src) : method === 2 ? zlib.gunzipSync(src) : zlib.inflateRawSync(src));
+    } catch (e) { return lauxlib.luaL_error(L, to_luastring('Failed to ' + (pack ? 'compress' : 'decompress') + ' string: ' + e.message)); }
+    lua.lua_pushlstring(L, new Uint8Array(out), out.length);
+    return 1;
+  });
+  lua.lua_setglobal(L, to_luastring('MOCK_ZLIB'));
   const exec = (code, name) => {
     const fail = () => { const msg = lua.lua_tojsstring(L, -1); lua.lua_pop(L, 1); throw new Error(msg); };
     if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring('@' + name)) !== 0) fail();
+    if (lua.lua_pcall(L, 0, 0, 0) !== 0) fail();
+  };
+  // Test scripts (scenario, live start) run with their own globals table on top of the game's:
+  // there ALL is the fake game's frame list (addons still see Blizzard's ALL = "All"); anything a
+  // test script sets still lands in the game's globals.
+  const execTest = (code, name) => {
+    exec('__TEST_ENV = setmetatable({ ALL = rawget(_G, "MOCK_FRAMES") or rawget(_G, "ALL"), debug = rawget(_G, "MOCK_DEBUG") or rawget(_G, "debug") }, { __newindex = function(_, k, v) for _, e in ipairs(rawget(_G, "MOCK_ENVS") or {}) do if rawget(e, k) ~= nil then rawset(e, k, v) return end end _G[k] = v end, __index = function(_, k) for _, e in ipairs(rawget(_G, "MOCK_ENVS") or {}) do local v = rawget(e, k) if v ~= nil then return v end end return _G[k] end })', 'test env');
+    // test scripts' chunk names: an EditBox SetText called straight from one counts as typing (frames.lua)
+    exec(`MOCK_TEST_CHUNKS = MOCK_TEST_CHUNKS or {}; MOCK_TEST_CHUNKS[${JSON.stringify('@' + name)}] = true`, 'test chunks');
+    const fail = () => { const msg = lua.lua_tojsstring(L, -1); lua.lua_pop(L, 1); throw new Error(msg); };
+    if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring('@' + name)) !== 0) fail();
+    lua.lua_getglobal(L, to_luastring('__TEST_ENV'));
+    lua.lua_setupvalue(L, -2, 1);
     if (lua.lua_pcall(L, 0, 0, 0) !== 0) fail();
   };
   const setString = (name, value) => { lua.lua_pushstring(L, to_luastring(String(value))); lua.lua_setglobal(L, to_luastring(name)); };
@@ -229,7 +330,7 @@ function boot(opts) {
   setString('TOC_TITLE', addons[0].title);
   setString('ADDON_NAME', addons[0].name);
   exec(`LOADED_ADDONS = { ${addons.map(a => JSON.stringify(a.name)).join(', ')} }
-ADDON_META = { ${addons.map(a => `[${JSON.stringify(a.name)}] = { Version = ${JSON.stringify(a.version)}, Title = ${JSON.stringify(a.title)} }`).join(', ')} }`, 'addons');
+ADDON_META = { ${addons.map(a => `[${JSON.stringify(a.name)}] = { ${tocMeta(a.toc)}Version = ${JSON.stringify(a.version)}, Title = ${JSON.stringify(a.title)} }`).join(', ')} }`, 'addons');
   // The generic game knows Forever's API from its docs (apidocs.js), when they've been downloaded.
   let apiBuild = null;
   if (config.learnMissing) {
@@ -256,7 +357,17 @@ ADDON_META = { ${addons.map(a => `[${JSON.stringify(a.name)}] = { Version = ${JS
     try { GS_LUA = new (require('./gameart.js').GameArt)(dirs).globalStringsLua(); } catch (e) { GS_LUA = ''; }
   }
   if (GS_LUA) { try { exec(GS_LUA, 'globalstrings.lua'); } catch (e) { console.log('global strings not loaded: ' + e.message); } }
+  // Blizzard's named UI colors (TOOLTIP_DEFAULT_COLOR...) from the install's GlobalColor table:
+  // C_UIColor.GetColors answers them and Blizzard's Color.lua makes the globals, like in game.
+  if (GC_LUA === null) {
+    try { GC_LUA = new (require('./gameart.js').GameArt)(dirs).globalColorsLua(); } catch (e) { GC_LUA = ''; }
+  }
+  if (GC_LUA) { try { exec(GC_LUA, 'globalcolors.lua'); } catch (e) { console.log('UI colors not loaded: ' + e.message); } }
+  // What a test folder's own mocks set (a PlaySound that counts sounds...) wins over Blizzard's code below.
+  exec('__MOCK_PRE = {} for k, v in pairs(_G) do __MOCK_PRE[k] = v end', 'pre-mocks');
   for (const m of config.mocks) exec(fs.readFileSync(path.join(testDir, m), 'utf8'), m);
+  // (only a real test folder: the generic game's own mocks are meant to give way to Blizzard's code)
+  exec(testDir === GENERIC ? '__MOCK_OWN = {} __MOCK_PRE = nil' : '__MOCK_OWN = {} for k, v in pairs(_G) do if __MOCK_PRE[k] ~= v and k ~= "__MOCK_PRE" then __MOCK_OWN[k] = v end end __MOCK_PRE = nil', 'test mocks');
   // The generic game also runs Blizzard's own shared UI code (downloaded with the API docs), so
   // addons get the real Mixin, pools, callback registries, formatters, NineSlice, dropdowns...
   // Each file runs on its own (one failing can't stop the rest); the fake game's own versions of
@@ -264,7 +375,7 @@ ADDON_META = { ${addons.map(a => `[${JSON.stringify(a.name)}] = { Version = ${JS
   let blizzardUi = 0;
   if (config.learnMissing) {
     const ui = path.join(HOME, 'apidocs', 'ui', 'Interface', 'AddOns');
-    const keep = 'local __keep = { CreateFrame = CreateFrame, Rect = Rect, print = print, GameTooltip = GameTooltip, UIParent = UIParent }';
+    const keep = 'local __keep = { CreateFrame = CreateFrame, Rect = Rect, print = print, GameTooltip = GameTooltip, UIParent = UIParent } for k, v in pairs(__MOCK_OWN or {}) do __keep[k] = v end';
     const restore = 'for k, v in pairs(__keep) do _G[k] = v end';
     for (const f of BLIZZARD_UI) {
       const file = f.startsWith('@') ? path.join(__dirname, 'generic', f.slice(1)) : path.join(ui, ...f.split('/'));
@@ -274,7 +385,12 @@ ADDON_META = { ${addons.map(a => `[${JSON.stringify(a.name)}] = { Version = ${JS
 local ok = fn ~= nil
 if fn then ok, err = pcall(fn, "${f.split('/')[0]}", {}) end
 if not ok then MOCK_UI_FAILED = (MOCK_UI_FAILED or "") .. ${JSON.stringify(f)} .. ": " .. tostring(err) .. "\\n" end`;
-      try { exec(`${keep}\n${run}\n${restore}`, 'Blizzard UI'); blizzardUi++; } catch (e) {}
+      // Our own '@' files are part of the fake game: what they set (fire, ShowUIPanel...) is kept
+      // over later Blizzard files, like the test mocks.
+      const mine = f.startsWith('@');
+      const before = 'local __pre = {} for k, v in pairs(_G) do __pre[k] = v end';
+      const own = '__MOCK_OWN = __MOCK_OWN or {} for k, v in pairs(_G) do if __pre[k] ~= v then __MOCK_OWN[k] = v end end';
+      try { exec(`${keep}\n${mine ? before : ''}\n${run}\n${mine ? own : restore}`, 'Blizzard UI'); blizzardUi++; } catch (e) {}
     }
     // ADDONMOCK_DEBUG_UI=1 lists the Blizzard files that failed to run (they're skipped quietly).
     if (process.env.ADDONMOCK_DEBUG_UI) { const failed = getString('MOCK_UI_FAILED'); console.log(failed ? 'Blizzard UI files that failed:\n' + failed : 'Blizzard UI files: all ran'); }
@@ -286,6 +402,9 @@ if not ok then MOCK_UI_FAILED = (MOCK_UI_FAILED or "") .. ${JSON.stringify(f)} .
     try { exec('MOCK_MISSING_SKIP = MOCK_MISSING_ORDER and #MOCK_MISSING_ORDER or 0', 'skip'); } catch (e) {}
   }
   exec(fs.readFileSync(path.join(__dirname, 'preview.lua'), 'utf8'), 'preview.lua');
+  // Like WoW, addons don't get Lua's debug library (only debugstack and the like); the fake game's
+  // files keep their own reference and test scripts get it through their environment.
+  exec('MOCK_DEBUG = MOCK_DEBUG or debug; debug = nil', 'no debug');
 
   const problems = [...depProblems], files = [];
   for (const addon of addons) {
@@ -298,31 +417,50 @@ if not ok then MOCK_UI_FAILED = (MOCK_UI_FAILED or "") .. ${JSON.stringify(f)} .
       : `NS = {}; ns = NS; ns.env = setmetatable({ ADDON = ADDON_NAME, ns = ns }, { __index = _G }); ADDON_NS = ADDON_NS or {}; ADDON_NS[ADDON_NAME] = NS`, 'ns');
     // .lua files, and the Script files of .xml files (libraries run global), in toc order.
     const list = [];
-    // An xml file: its <Script file="..."/> in order, and <Include file="..."/> xml files inside it.
+    // An xml file, in order: its <Script file="..."/> files, inline <Script> code, <Include file="..."/>
+    // xml files, and its frames, templates and fonts (built by generic\xml.lua).
     const addXml = (file, depth) => {
       if (depth > 8 || !fs.existsSync(path.join(addon.dir, file))) return;
-      const xml = fs.readFileSync(path.join(addon.dir, file), 'utf8').replace(/^﻿/, '').replace(/<!--[\s\S]*?-->/g, '');
-      for (const m of xml.matchAll(/<(Script|Include)\s+file="([^"]+)"/gi)) {
-        const sub = path.posix.join(path.posix.dirname(file), m[2].replace(/\\/g, '/'));
-        // <Include> usually names another xml file, but the game also runs a .lua named there.
-        if (m[1].toLowerCase() === 'include' && !/\.lua$/i.test(sub)) addXml(sub, depth + 1);
-        else list.push({ file: sub, global: true });
+      const ui = xmlui.parseXml(fs.readFileSync(path.join(addon.dir, file), 'utf8'));
+      let group = null;
+      for (const n of ui.c) {
+        if ((n.t === 'Script' || n.t === 'Include') && n.a.file) {
+          group = null;
+          const sub = path.posix.join(path.posix.dirname(file), n.a.file.replace(/\\/g, '/'));
+          // <Include> usually names another xml file, but the game also runs a .lua named there.
+          if (n.t === 'Include' && !/\.lua$/i.test(sub)) addXml(sub, depth + 1);
+          else list.push({ file: sub, global: true });
+        } else if (n.t === 'Script') { group = null; if (n.x && n.x.trim()) list.push({ file, global: true, code: n.x }); }
+        else if (n.t !== 'Include') {
+          if (!group) { group = { file, xml: [] }; list.push(group); }
+          group.xml.push(n);
+        }
       }
     };
     for (const line of addon.toc.split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#'))) {
-      const file = line.replace(/\\/g, '/');
+      // Like the game: a file line may end in [AllowLoadGameType a, b] / [ExcludeLoadGameType a, b] /
+      // [AllowLoad Game|Glue|Both] directives (toc-rules.js: Forever is "camelot" and "mainline").
+      const { file, load } = tocRules.tocLine(line);
+      if (!load || !file) continue;
       if (file.endsWith('.lua')) list.push({ file, global: false });
       else if (file.endsWith('.xml')) addXml(file, 0);
     }
-    for (const { file, global } of list) {
+    for (const { file, global, code, xml } of list) {
       const label = single ? file : `${addon.name}/${file}`;
+      // An xml file's frames and templates (only in the generic game, which has generic\xml.lua).
+      if (xml) {
+        setString('__XML', 'return ' + xmlui.toLua({ c: xml }));
+        try { exec(`if MockXmlLoad then local fn = assert(load(__XML, "@${label}")); MockXmlLoad(fn(), "${label}") end`, label); }
+        catch (e) { problems.push(label + ': ' + e.message); }
+        continue;
+      }
       files.push({ file: label, global });
       // Like the game: a listed file that isn't there is reported and skipped; a UTF-8 byte-order
       // mark at the start (some editors add one) is dropped before Lua sees it.
       let src;
-      try { src = fs.readFileSync(path.join(addon.dir, file), 'utf8'); }
+      try { src = code !== undefined ? code : fs.readFileSync(path.join(addon.dir, file), 'utf8'); }
       catch (e) { problems.push(`${label}: listed in the .toc but the file isn't there`); continue; }
-      setString('__SRC', src.replace(/^﻿/, ''));
+      setString('__SRC', lua51Escapes(src.replace(/^﻿/, '')));
       // An explicit nil env would leave the chunk with no globals at all, so plain files get none.
       const loader = global || !config.env ? `load(__SRC, "@${label}")` : `load(__SRC, "@${label}", "t", ns.env)`;
       // learnMissing: a missing game API gets stubbed and the file runs again (generic\missing.lua).
@@ -337,7 +475,7 @@ if not ok then MOCK_UI_FAILED = (MOCK_UI_FAILED or "") .. ${JSON.stringify(f)} .
     if (fs.existsSync(logoPath)) logo = `data:image/${/\.jpe?g$/i.test(logoPath) ? 'jpeg' : 'png'};base64,` + fs.readFileSync(logoPath).toString('base64');
   }
   const libs = files.filter(f => f.global).length;
-  return { exec, setString, getString, config, files, libs, problems, title, version, logo, testDir, dirs, generic: testDir === GENERIC, apiBuild };
+  return { exec, execTest, setString, getString, config, files, libs, problems, title, version, logo, testDir, dirs, generic: testDir === GENERIC, apiBuild };
 }
 
 // The stand-ins, as { name, how: documented | unknown | nodocs, info }.
@@ -354,7 +492,7 @@ function page(data) {
 function run(opts) {
   const g = boot(opts);
   const problems = g.problems;
-  try { g.exec(fs.readFileSync(path.join(g.testDir, g.config.scenario), 'utf8'), g.config.scenario); }
+  try { g.execTest(fs.readFileSync(path.join(g.testDir, g.config.scenario), 'utf8'), g.config.scenario); }
   catch (e) { problems.push('scenario: ' + e.message); }
   for (const p of g.getString('OUTPUT_PROBLEMS').split('\n')) if (p) problems.push(p);
   g.exec('MISSING_OUT = MockMissingText and MockMissingText() or ""', 'missing');
@@ -410,7 +548,7 @@ function live(opts) {
   const start = () => {
     g = boot(opts);
     if (g.config.live) {
-      try { g.exec(fs.readFileSync(path.join(g.testDir, g.config.live), 'utf8'), g.config.live); }
+      try { g.execTest(fs.readFileSync(path.join(g.testDir, g.config.live), 'utf8'), g.config.live); }
       catch (e) { g.problems.push('live start: ' + e.message); }
     }
     loadedAt = Date.now();
@@ -839,7 +977,8 @@ module.exports = { run, live, boot, listAddons, allAddons, linkAddon, findAddon,
 //   --strict-port    live: fail if the port is taken instead of using the next free one
 //   --no-art         don't use the game's own art and fonts from your install (plain look)
 //   --remote         live, locked with a secret key, plus a Cloudflare quick tunnel for a phone link
-//   --run "/cmd"     generic test run: after logging in, run this slash command and snap what's open (repeatable)
+//   --run "/cmd"     generic test run: after logging in, run this slash command and snap what's open (repeatable;
+//                    "event:toggle-bank" fires an event or sidebar action instead)
 function parseArgs(argv) {
   const opts = { folders: [], chat: false, live: false, port: 8766, out: undefined, watch: true, open: false, copy: false };
   for (let i = 0; i < argv.length; i++) {

@@ -75,7 +75,9 @@ local function Lookup(name)
   local e = api.fn[name]
   if e then return e, "documented" end
   -- a global function Blizzard's own UI Lua defines is real in Forever too
-  if not name:find("%.") and api.ui and api.ui.fn[name] then return nil, "ui" end
+  if not name:find("%.") and api.ui and (api.ui.fn[name] or (api.ui.called and api.ui.called[name])) then return nil, "ui" end
+  -- a C_ function Blizzard's UI calls (in files Forever loads) is real too, even if the docs leave it out
+  if api.ui and api.ui.ccalled and api.ui.ccalled[name] then return nil, "ui" end
   return nil, "unknown"
 end
 
@@ -145,12 +147,31 @@ end
 
 -- Unknown C_ namespaces (C_Engraving, C_TradeSkillUI...) get a stand-in table the first time
 -- anything looks at them, so code using them never has to run twice (a re-run repeats its side
--- effects). Other globals stay nil, so "if SomeAPI then" and saved variables keep working.
+-- effects). A global function Forever has (its API docs, or Blizzard's own UI Lua) exists from the
+-- start like in game, so "local PlaySound = PlaySound" at the top of a file gets a working stand-in
+-- (noted when it's called). Other globals stay nil, so "if SomeAPI then" and saved variables keep working.
 setmetatable(_G, { __index = function(t, k)
-  if type(k) == "string" and k:match("^C_%u") then
+  if type(k) ~= "string" then return nil end
+  if k:match("^C_%u") then
     local s = Namespace(k)
     rawset(t, k, s)
     return s
+  end
+  local api = API()
+  -- An old name Blizzard's code hands straight to a C_ function (GetAutoCompleteRealms ->
+  -- C_AutoComplete.GetAutoCompleteRealms): calls that, the fake game's own or its stand-in.
+  local alias = api and api.ui and api.ui.alias and api.ui.alias[k]
+  if alias then
+    local ns, f = alias:match("^([%w_]+)%.([%w_]+)$")
+    local fn = function(...) return t[ns][f](...) end
+    rawset(t, k, fn)
+    return fn
+  end
+  if api and (api.fn[k] or (api.ui and (api.ui.fn[k] or (api.ui.called and api.ui.called[k])))) then
+    local entry, how = Lookup(k)
+    local fn = StandInFor(k, entry, how)
+    rawset(t, k, fn)
+    return fn
   end
 end })
 

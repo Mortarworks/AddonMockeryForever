@@ -1,12 +1,19 @@
 -- Addon Mockery Forever generic fake game: the common game API every addon touches, as safe stand-ins.
 -- One made-up level 60 character with empty bags, no group, out of combat. Anything not here is
 -- stubbed when an addon first calls it (missing.lua) and listed as "Missing API".
+local debug = debug -- kept: addons don't get the debug library (addonmock.js hides it)
 
 -- The addon's toc (addonmock.js sets TOC_VERSION, TOC_TITLE, ADDON_NAME).
 C_AddOns = {
   GetAddOnMetadata = function(name, key)
     local meta = ADDON_META and ADDON_META[name]
-    if meta then return meta[key] end
+    if meta then
+      if meta[key] ~= nil then return meta[key] end
+      -- the game reads the key in any case ("version", "x-website")
+      local low = type(key) == "string" and key:lower()
+      for k, v in pairs(meta) do if k:lower() == low then return v end end
+      return nil
+    end
     if key == "Version" then return TOC_VERSION end
     if key == "Title" then return TOC_TITLE end
   end,
@@ -28,6 +35,14 @@ function UnitRace(unit) if unit == "player" then return "Human", "Human", 1 end 
 function UnitSex() return 2 end
 function UnitLevel(unit) return unit == "player" and 60 or 0 end
 function UnitGUID(unit) if unit == "player" then return "Player-1-00000001" end end
+-- class, englishClass, race, englishRace, sex, name, realm ("" = your own realm), like the game.
+function GetPlayerInfoByGUID(guid)
+  if guid == UnitGUID("player") then
+    local class, englishClass = UnitClass("player")
+    local race, englishRace = UnitRace("player")
+    return class, englishClass, race, englishRace, UnitSex("player"), UnitName("player"), ""
+  end
+end
 function UnitExists(unit) return unit == "player" end
 function UnitIsPlayer(unit) return unit == "player" end
 function UnitIsUnit(a, b) return a == b end
@@ -52,7 +67,11 @@ function IsModifiedClick() return false end
 function GetCursorPosition() return 960, 540 end
 function GetScreenWidth() return 1920 end
 function GetScreenHeight() return 1080 end
-function GetBuildInfo() return "1.16.1", "60000", "Jan 1 2026", 11601 end
+-- Forever's version and build (from the API docs' build, "1.60.1 (71309)"), and its interface number (the toc's 16001).
+function GetBuildInfo()
+  local v, b = tostring(rawget(_G, "MOCK_API") and MOCK_API.build or ""):match("^([%d%.]+)%s*%((%d+)%)")
+  return v or "1.60.1", b or "71309", "Jan 1 2026", 16001
+end
 function GetServerTime() return time() end
 function GetCurrentRegion() return 1 end
 function GetCurrentRegionName() return "US" end
@@ -151,9 +170,18 @@ function GetChannelList() return 1, "General", false end
 
 -- Strings and tables the game adds.
 function strtrim(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+-- Like WoW's: every character of sep is a delimiter; limit caps the number of pieces.
 function strsplit(sep, s, limit)
-  local out = {}
-  for part in (tostring(s) .. sep):gmatch("(.-)" .. sep:gsub("%p", "%%%0")) do out[#out + 1] = part end
+  s = tostring(s)
+  local set = "[" .. tostring(sep):gsub("[%]%[%^%-%%]", "%%%0") .. "]"
+  local out, pos = {}, 1
+  while true do
+    if limit and limit > 0 and #out == limit - 1 then out[#out + 1] = s:sub(pos) break end
+    local a = s:find(set, pos)
+    if not a then out[#out + 1] = s:sub(pos) break end
+    out[#out + 1] = s:sub(pos, a - 1)
+    pos = a + 1
+  end
   return table.unpack(out)
 end
 function strjoin(sep, ...) return table.concat({ ... }, sep) end
@@ -165,7 +193,8 @@ function strconcat(...) local t = {} for i = 1, select("#", ...) do t[i] = tostr
 function strlenutf8(s) local n = 0 for _ in tostring(s):gmatch("[^\128-\191]") do n = n + 1 end return n end
 function strcmputf8i(a, b) a, b = tostring(a):lower(), tostring(b):lower() return a < b and -1 or a > b and 1 or 0 end
 function tostringall(...) local t = {} for i = 1, select("#", ...) do t[i] = tostring((select(i, ...))) end return table.unpack(t, 1, select("#", ...)) end
-string.split, string.trim, string.join = function(s, sep, limit) return strsplit(sep, s, limit) end, strtrim, function(sep, ...) return strjoin(sep, ...) end
+-- The same functions as the globals (delimiter first: (""):split(text) = strsplit("", text)).
+string.split, string.trim, string.join = strsplit, strtrim, strjoin
 getn = function(t) return #t end
 foreach = function(t, fn) for k, v in pairs(t) do local r = fn(k, v) if r ~= nil then return r end end end
 foreachi = function(t, fn) for i, v in ipairs(t) do local r = fn(i, v) if r ~= nil then return r end end end
@@ -179,7 +208,30 @@ sin, cos, tan = function(d) return math.sin(d * rad) end, function(d) return mat
 asin, acos, atan = function(x) return math.asin(x) * deg end, function(x) return math.acos(x) * deg end, function(x) return math.atan(x) * deg end
 atan2 = function(y, x) return math.atan(y, x) * deg end
 PI = math.pi
-function debugstack() return "" end
+-- debugstack(start, top, bottom): the call stack, one "Interface/AddOns/<Addon>/<file>.lua:26: in ..."
+-- line per level like the game (libraries such as LibGraph find their own folder in it).
+function debugstack(start, top, bottom, ...)
+  local co
+  if type(start) == "thread" then co, start, top, bottom = start, top, bottom, ... end
+  local lines, level = {}, (start or 1) + (co and 0 or 1)
+  local limit = (top or 12) + (bottom or 10)
+  while #lines < limit do
+    local info
+    if co then info = debug.getinfo(co, level, "Sln") else info = debug.getinfo(level, "Sln") end
+    if not info then break end
+    local src = info.source or "?"
+    if src:sub(1, 1) == "@" then
+      src = src:sub(2)
+      local first = src:match("^([^/\\]+)[/\\]")
+      local isAddon = false
+      for _, n in ipairs(LOADED_ADDONS or {}) do if n == first then isAddon = true end end
+      if not src:find("^Interface") and not src:find("^Blizzard/") then src = "Interface/AddOns/" .. (isAddon and "" or ((ADDON_NAME or "Addon") .. "/")) .. src end
+    else src = '[string "' .. src:sub(1, 40) .. '"]' end
+    lines[#lines + 1] = ("%s:%d: in %s"):format(src, info.currentline or 0, info.name and ("function '" .. info.name .. "'") or (info.what == "main" and "main chunk" or "function <" .. src .. ":" .. (info.linedefined or 0) .. ">"))
+    level = level + 1
+  end
+  return table.concat(lines, "\n") .. "\n"
+end
 function debugprofilestop() return NOW * 1000 end
 bit = bit or {}
 bit.band = function(a, ...) a = math.floor(a) for _, b in ipairs({ ... }) do a = a & math.floor(b) end return a end
@@ -260,6 +312,7 @@ do
   function EventRegistry:UnregisterFrameEventAndCallback(event, owner) self:UnregisterCallback(event, owner) end
 end
 function GetMacroIndexByName() return 0 end
+function GetNumMacros() return 0, 0 end -- (account, character) macros: none yet
 function CreateFromMixins(...) return Mixin({}, ...) end
 function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a, GetRGB = function() return r, g, b end, WrapTextInColorCode = function(_, t) return t end } end
 -- Enums: the real values from Forever's API docs (MOCK_API); an enum or value they don't have
@@ -267,33 +320,41 @@ function CreateColor(r, g, b, a) return { r = r, g = g, b = b, a = a, GetRGB = f
 Enum = setmetatable({}, { __index = function(t, k)
   local docs = rawget(_G, "MOCK_API") and MOCK_API.enums[k]
   local e = {}
-  if docs then for name, v in pairs(docs) do e[name] = v end end
-  setmetatable(e, { __index = function() return 0 end })
+  -- a documented enum has exactly its members (an unlisted one is nil, like in game); one the docs
+  -- don't have at all answers 0 so code still loads
+  if docs then for name, v in pairs(docs) do e[name] = v end
+  else setmetatable(e, { __index = function() return 0 end }) end
   rawset(t, k, e)
   return e
 end })
+
+-- Constants (Constants.InventoryConstants.NumBagSlots...): the C side's constant tables, from the docs.
+Constants = setmetatable({}, { __index = function(t, k)
+  local docs = rawget(_G, "MOCK_API") and MOCK_API.consts and MOCK_API.consts[k]
+  if not docs then return nil end
+  local c = {}
+  for name, v in pairs(docs) do c[name] = v end
+  rawset(t, k, c)
+  return c
+end })
+-- The calling code's global table (Blizzard's Color.lua puts its colors there).
+function GetCurrentEnvironment() return _G end
+-- Marks a table of constants read-only in game (Blizzard's Constants.lua); nothing to do here.
+function RegisterStaticConstants(t) return t end
+-- Shapeshift form ids the client defines (GetShapeshiftFormID); Blizzard's Constants.lua keys tables by them.
+DRUID_CAT_FORM, DRUID_TREE_FORM, DRUID_TRAVEL_FORM, DRUID_ACQUATIC_FORM, DRUID_BEAR_FORM = 1, 2, 3, 4, 5
+SHAMAN_GHOST_WOLF_FORM, DRUID_FLIGHT_FORM = 16, 27
+-- LFG categories the client defines (retail's values); Constants.lua keys LFG_CATEGORY_NAMES by them.
+LE_LFG_CATEGORY_LFD, LE_LFG_CATEGORY_LFR, LE_LFG_CATEGORY_RF, LE_LFG_CATEGORY_SCENARIO = 1, 2, 3, 4
+LE_LFG_CATEGORY_FLEXRAID, LE_LFG_CATEGORY_WORLDPVP, LE_LFG_CATEGORY_BATTLEFIELD, LE_LFG_CATEGORY_LAIR = 5, 6, 7, 8
 
 -- Pop-ups: kept so the page can show them; nothing is accepted by itself.
 StaticPopupDialogs = {}
 function StaticPopup_Show(which) CHAT[#CHAT + 1] = "[Pop-up] " .. tostring(which) end
 function StaticPopup_Hide() end
 
--- A few game windows addons hang things on (faint outlines on the page).
-local function GameWindow(name, w, h, x, y)
-  local f = CreateFrame("Frame", name, UIParent, "PortraitFrameTemplate")
-  f:SetSize(w, h); f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, y)
-  rawset(f, "_game", true)
-  f:Hide()
-  return f
-end
-CharacterFrame = GameWindow("CharacterFrame", 338, 424, 20, -100)
-BankFrame = GameWindow("BankFrame", 386, 452, 20, -100)
-MerchantFrame = GameWindow("MerchantFrame", 336, 444, 20, -100)
-MailFrame = GameWindow("MailFrame", 338, 424, 20, -100)
-AuctionHouseFrame = GameWindow("AuctionHouseFrame", 800, 540, 40, -140)
-AuctionHouseFrame.SearchBar = CreateFrame("Frame", nil, AuctionHouseFrame)
-AuctionHouseFrame.SearchBar.SearchBox = CreateFrame("EditBox", nil, AuctionHouseFrame.SearchBar)
-AuctionHouseFrame.SearchBar.StartSearch = function() CHAT[#CHAT + 1] = "[Auction House] searching: " .. tostring(AuctionHouseFrame.SearchBar.SearchBox:GetText()) end
+-- The game windows addons hang things on (BankFrame, MerchantFrame, MailFrame, AuctionHouseFrame,
+-- CharacterFrame) are in game-windows.lua, loaded with Blizzard's UI code.
 Minimap = CreateFrame("Frame", "Minimap", UIParent)
 -- Lined up with the minimap the page draws (round map, 168 across, centered at 1802, 126), so
 -- buttons addons put around its edge sit on the ring. The page draws the map itself, not this frame.
@@ -304,6 +365,22 @@ local function Hidden(kind, name, parent) local f = CreateFrame(kind, name, pare
 ChatFrame1EditBox = rawget(_G, "ChatFrame1EditBox") or Hidden("EditBox", "ChatFrame1EditBox")
 ChatFrameChannelButton = rawget(_G, "ChatFrameChannelButton") or Hidden("Button", "ChatFrameChannelButton")
 AddonList = rawget(_G, "AddonList") or Hidden("Frame", "AddonList")
+-- Forever's (retail) quest tracker and XP/rep bar holder, which addons hook and hide
+ObjectiveTrackerFrame = rawget(_G, "ObjectiveTrackerFrame") or Hidden("Frame", "ObjectiveTrackerFrame")
+MainStatusTrackingBarContainer = rawget(_G, "MainStatusTrackingBarContainer") or Hidden("Frame", "MainStatusTrackingBarContainer")
+-- The tracker's tracked-recipes module (Blizzard_ProfessionsRecipeTracker) and its Header, which
+-- addons hang frames on.
+if rawget(_G, "ProfessionsRecipeTracker") == nil then
+  ProfessionsRecipeTracker = CreateFrame("Frame", "ProfessionsRecipeTracker", ObjectiveTrackerFrame)
+  ProfessionsRecipeTracker.Header = CreateFrame("Frame", nil, ProfessionsRecipeTracker)
+  ProfessionsRecipeTracker.Header:SetSize(260, 26); ProfessionsRecipeTracker.Header:SetPoint("TOP")
+end
+-- The cutscene and movie screens (FrameXML CinematicFrame / MovieFrame), hidden until one plays.
+CinematicFrame = rawget(_G, "CinematicFrame") or Hidden("Frame", "CinematicFrame")
+MovieFrame = rawget(_G, "MovieFrame") or Hidden("MovieFrame", "MovieFrame")
+-- The battle pet tooltips (FrameXML BattlePetTooltip, loaded on Forever too).
+BattlePetTooltip = rawget(_G, "BattlePetTooltip") or Hidden("Frame", "BattlePetTooltip")
+FloatingBattlePetTooltip = rawget(_G, "FloatingBattlePetTooltip") or Hidden("Frame", "FloatingBattlePetTooltip")
 AddonList.ForceLoad = rawget(AddonList, "ForceLoad") or Hidden("CheckButton", "AddonListForceLoad", AddonList)
 -- The game's other tooltips (item links, shopping comparisons), made like GameTooltip.
 for _, n in ipairs({ "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2", "EmbeddedItemTooltip" }) do
@@ -315,18 +392,54 @@ for _, n in ipairs({ "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "
   end
 end
 
--- Events: every frame that registered one hears it. The game's own windows open and close with
--- their events, like in game.
-local SHOWS = { BANKFRAME_OPENED = "BankFrame", MERCHANT_SHOW = "MerchantFrame", MAIL_SHOW = "MailFrame", AUCTION_HOUSE_SHOW = "AuctionHouseFrame" }
-local HIDES = { BANKFRAME_CLOSED = "BankFrame", MERCHANT_CLOSED = "MerchantFrame", MAIL_CLOSED = "MailFrame", AUCTION_HOUSE_CLOSED = "AuctionHouseFrame" }
+-- Events: every frame that registered one hears it. (The game's own windows open and close with
+-- their events through game-windows.lua's MOCK_ACTIONS.)
 function fire(ev, ...)
-  if SHOWS[ev] then _G[SHOWS[ev]]:Show() end
-  if HIDES[ev] then _G[HIDES[ev]]:Hide() end
-  for _, o in ipairs(ALL) do
-    if o._events[ev] and o._scripts.OnEvent then MockCall("event " .. ev, o._scripts.OnEvent, o, ev, ...) end
+  for _, o in ipairs(MOCK_FRAMES) do
+    if o._events[ev] and o._scripts.OnEvent then
+      -- an error in an event handler is a Lua error in game too: it counts as a problem (once each)
+      local ok, err = MockCall("event " .. ev, o._scripts.OnEvent, o, ev, ...)
+      if not ok and err and Problem then
+        local key = "Lua error (event " .. ev .. "): " .. tostring(err)
+        MOCK_EVENT_ERRORS = MOCK_EVENT_ERRORS or {}
+        if not MOCK_EVENT_ERRORS[key] then MOCK_EVENT_ERRORS[key] = true; Problem(key) end
+      end
+    end
   end
 end
 function Click(f) if f and f._scripts.OnClick then MockCall("click", f._scripts.OnClick, f, "LeftButton") end end
+
+-- Console variables: the game's defaults for common ones; a name the game doesn't have answers nil.
+MOCK_CVARS = MOCK_CVARS or {
+  minimapZoom = "0", minimapInsideZoom = "0", rotateMinimap = "0", autoLootDefault = "0", lootUnderMouse = "0",
+  uiScale = "1", useUiScale = "0", portal = "US", textLocale = "enUS", audioLocale = "enUS",
+  timeMgrUseMilitaryTime = "0", timeMgrUseLocalTime = "0", showTargetOfTarget = "1", autoQuestWatch = "1",
+  nameplateShowEnemies = "1", nameplateShowFriends = "0", nameplateMaxDistance = "41", scriptErrors = "0",
+  taintLog = "0", colorblindMode = "0", SpellQueueWindow = "400", chatStyle = "im", whisperMode = "inline",
+  showTutorials = "0", alwaysShowActionBars = "0", lockActionBars = "1", autoSelfCast = "1", statusText = "0",
+  statusTextDisplay = "NUMERIC", ActionButtonUseKeyDown = "1", cameraDistanceMaxZoomFactor = "1.9",
+  Sound_EnableAllSound = "1", Sound_EnableSFX = "1", Sound_EnableMusic = "1", Sound_EnableAmbience = "1",
+  Sound_EnableDialog = "1", Sound_MasterVolume = "1.0", Sound_SFXVolume = "1.0", Sound_MusicVolume = "0.4",
+  Sound_AmbienceVolume = "0.6", Sound_DialogVolume = "1.0", showQuestTrackingTooltips = "1", UnitNameOwn = "0",
+  UnitNameNPC = "0", UnitNameFriendlyPlayerName = "1", UnitNameEnemyPlayerName = "1", cameraSmoothStyle = "0",
+}
+local CVAR_DEFAULTS = {}
+for k, v in pairs(MOCK_CVARS) do CVAR_DEFAULTS[k] = v end
+local function CVarGet(name) return name and MOCK_CVARS[name] end
+local function CVarSet(name, value)
+  if name == nil then return false end
+  MOCK_CVARS[name] = value == nil and nil or tostring(value == true and "1" or value == false and "0" or value)
+  if fire then fire("CVAR_UPDATE", name, MOCK_CVARS[name]) end
+  return true
+end
+local function CVarBool(name) local v = MOCK_CVARS[name] return v ~= nil and v ~= "0" and v ~= "" end
+local function CVarDefault(name) return CVAR_DEFAULTS[name] end
+local function CVarRegister(name, value) if MOCK_CVARS[name] == nil then MOCK_CVARS[name] = value ~= nil and tostring(value) or "" end end
+C_CVar = rawget(_G, "C_CVar") or {}
+for k, fn in pairs({ GetCVar = CVarGet, SetCVar = CVarSet, GetCVarBool = CVarBool, GetCVarDefault = CVarDefault, RegisterCVar = CVarRegister }) do
+  if rawget(C_CVar, k) == nil then C_CVar[k] = fn end
+  if rawget(_G, k) == nil then _G[k] = fn end
+end
 
 -- The C_ tables above answer any function they lack from Forever's docs (missing.lua).
 if MockAttach then MockAttach() end

@@ -1,56 +1,119 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UI Preview</title>
+<title>Addon Mockery Forever</title>
 <style>
-:root { --bg:#0b0d12; --panel:#15171d; --ink:#e9e4d8; --muted:#9a948a; --line:#2c2a26; --gold:#ffd100; --bronze:#8c6a32; --bad:#ff5040; --moved:#2fbf5e; }
-* { box-sizing: border-box; }
-body { margin:0; background:radial-gradient(ellipse at top, #1c2330 0%, #0b0d12 60%); color:var(--ink); font:14px/1.45 Georgia, "Times New Roman", serif; min-height:100vh; }
-header { padding:10px 16px 6px; max-width:1500px; margin:auto; }
-header #sub { font-size:12px; }
-/* one screen: the scene fits the window height, no scrolling */
-main .card { padding:10px 12px; margin-bottom:10px; }
-main .card p { margin:2px 0 6px; }
-.stage { padding:6px; }
-/* the stage keeps the screen's 16:9 shape and fits the window; zoom only changes what's in it */
-.stage { aspect-ratio:16 / 9; max-height:calc(100vh - 230px); margin:auto; overflow:hidden; }
-.zoombar { display:flex; gap:6px; align-items:center; margin:0 0 6px; flex-wrap:wrap; }
-.zoombar button { border:1px solid #4a3a1e; background:linear-gradient(#2b2418,#17130c); color:#ffd100; padding:3px 10px; border-radius:5px; cursor:pointer; font:13px Georgia, serif; min-width:30px; }
-.zoombar button:hover { background:linear-gradient(#3a301e,#1f190f); }
-.zoombar #zoompct { color:#fff; min-width:46px; text-align:center; font-size:13px; }
-.zoombar .muted { font-size:12px; margin-left:6px; }
-#nav { position:relative; }
-h1 { margin:0 0 4px; font-size:24px; color:var(--gold); text-shadow:0 1px 0 #000, 0 0 8px #000; letter-spacing:.5px; }
-h2 { margin:0 0 4px; font-size:18px; color:var(--gold); text-shadow:0 1px 0 #000; }
-.muted { color:var(--muted); }
-.wrap { display:flex; gap:14px; max-width:1500px; margin:auto; padding:0 16px 40px; align-items:flex-start; }
-/* Phones: the game screen first and full width, the sidebar under it; taps click like the mouse. */
-@media (max-width: 820px) {
-  header { padding:8px 10px 4px; } h1 { font-size:18px; } header #sub { display:none; }
-  .wrap { flex-direction:column; padding:0 8px 24px; gap:8px; }
-  main { order:-1; width:100%; }
-  aside { position:static !important; width:100% !important; max-height:none !important; }
-  .stage { max-height:none !important; padding:2px !important; }
-  .card { padding:6px; }
-  .zoombar button { padding:6px 10px; }
-  .livelog { height:160px; }
+/* Addon Mockery Forever: dark stone and gold, the game screen in the middle. Plain sans-serif for the
+   tool around it, Georgia for names and headings (the game's own look lives inside the screen). */
+:root {
+  --bg:#0c0d10; --bar:#121318; --panel:#16171c; --panel2:#1c1d23; --ink:#e7e2d6; --muted:#8f897e; --line:#2a2722; --line2:#3a3428;
+  --gold:#ffd100; --accent:#e0b44c; --accent-dim:#3a2f18; --bad:#ff5a4a; --good:#45c26a; --moved:#2fbf5e; --info:#8fb8e8; --stub:#d9b45a;
+  --ui:13px/1.4 "Segoe UI", system-ui, -apple-system, sans-serif; --serif:Georgia, "Times New Roman", serif;
 }
-aside { position:sticky; top:10px; width:270px; flex:none; max-height:calc(100vh - 20px); display:flex; flex-direction:column; background:linear-gradient(#17181d, #101115); border:2px solid #3a3020; border-radius:8px; box-shadow:0 0 0 1px #000; }
-aside input { margin:10px; padding:6px 8px; background:#050505; color:#fff; border:1px solid #5a5a5a; border-radius:4px; font:13px Georgia, serif; }
-#nav { overflow:auto; padding:0 6px 10px; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:var(--ui); min-height:100vh; }
+button, select, input { font:var(--ui); }
+.muted { color:var(--muted); }
+
+/* top bar */
+header { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:14px; padding:8px 16px; background:linear-gradient(#17181e, var(--bar)); border-bottom:1px solid var(--line2); box-shadow:0 2px 10px #0008; }
+.mark { display:flex; align-items:center; gap:8px; color:var(--accent); font:600 13px var(--serif); letter-spacing:.3px; white-space:nowrap; text-decoration:none; padding-right:14px; border-right:1px solid var(--line2); }
+.mark svg { width:26px; height:26px; flex:none; }
+.titlebox { display:flex; align-items:baseline; gap:10px; min-width:0; flex:1; }
+h1 { margin:0; font:20px var(--serif); color:var(--gold); text-shadow:0 1px 0 #000; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#ver { color:var(--muted); font-size:12px; white-space:nowrap; }
+#sub { color:var(--muted); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.topright { display:flex; gap:8px; align-items:center; flex:none; }
+.pill { display:inline-flex; align-items:center; gap:6px; padding:3px 11px; border-radius:20px; font-size:12px; border:1px solid var(--line2); background:var(--panel2); color:var(--ink); white-space:nowrap; cursor:default; }
+.pill.live { color:#9cf5b0; background:#0f2418; border-color:#2a6b3d; }
+.pill.live b { color:var(--good); animation:livepulse 1.6s ease-in-out infinite; font-weight:normal; }
+.pill.ok { color:#9cf5b0; border-color:#2a6b3d; background:#0f2418; }
+.pill.bad { color:#ffd0c8; border-color:#8a2a20; background:#2a1210; cursor:pointer; }
+.pill.bad:hover { filter:brightness(1.2); }
+@keyframes livepulse { 50% { opacity:.25; } }
+
+/* page: sidebar + main */
+.wrap { display:flex; gap:14px; max-width:1600px; margin:auto; padding:12px 16px 30px; align-items:flex-start; }
+main { flex:1; min-width:0; }
+aside { position:sticky; top:62px; width:280px; flex:none; max-height:calc(100vh - 74px); display:flex; flex-direction:column; background:var(--panel); border:1px solid var(--line2); border-radius:8px; box-shadow:0 4px 18px #0007; overflow:hidden; }
+aside > input#find { margin:10px; padding:6px 9px; background:#08090b; color:#fff; border:1px solid var(--line2); border-radius:5px; }
+aside input:focus, aside select:focus { outline:1px solid var(--accent); }
+
+/* buttons */
+.btn, .ctl button, .zoombar button, .pager button, .card.shotcard button { border:1px solid var(--line2); background:linear-gradient(#25221c,#1a1814); color:var(--accent); padding:5px 10px; border-radius:5px; cursor:pointer; text-align:center; white-space:nowrap; }
+.ctl button:hover, .zoombar button:hover, .pager button:hover, .card.shotcard button:hover { background:linear-gradient(#332d20,#211d15); color:var(--gold); border-color:#5a4a28; }
+.zoombar button.on { background:linear-gradient(#5a4512,#2b2008); color:#fff; border-color:var(--gold); }
+.pager button:disabled { opacity:.4; cursor:default; }
+
+/* sidebar sections (live) */
+.ctl { display:flex; flex-direction:column; overflow-y:auto; flex:1; min-height:0; }
+.sec { padding:10px 12px; border-bottom:1px solid var(--line); display:flex; flex-direction:column; gap:7px; }
+.sec h4, .ctl h4 { margin:0; color:var(--muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.8px; }
+.sec input, .ctl .alist + * { margin:0; }
+.cmdbox { display:flex; align-items:center; background:#08090b; border:1px solid var(--line2); border-radius:5px; padding:0 8px; }
+.cmdbox span { color:var(--accent); font-weight:600; }
+.cmdbox input { flex:1; border:0; background:none; color:#fff; padding:6px 6px; outline:none; }
+.row2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.row2 button { padding:5px 6px; font-size:12px; overflow:hidden; text-overflow:ellipsis; }
+.ctl .bgpick { background:#08090b; color:var(--ink); border:1px solid var(--line2); border-radius:5px; padding:5px 6px; width:100%; }
+.ctl details summary { cursor:pointer; color:var(--accent); font-size:13px; list-style:none; display:flex; align-items:center; gap:6px; }
+.ctl details summary::before { content:'▸'; color:var(--muted); font-size:11px; transition:transform .15s; }
+.ctl details[open] summary::before { transform:rotate(90deg); }
+.ctl details p { font-size:12px; margin:6px 0; color:#cfc9bc; }
+.ctl details input { width:100%; padding:5px 8px; background:#08090b; color:#fff; border:1px solid var(--line2); border-radius:5px; }
+.ctl .alist { max-height:240px; overflow-y:auto; background:#08090b; border:1px solid var(--line); border-radius:5px; padding:4px 6px; margin:6px 0; font-size:12px; }
+.ctl .alist label { display:block; padding:2px 0; cursor:pointer; }
+.ctl .alist .muted { font-size:11px; }
+.ctl pre.mcpcfg { max-height:none; font-size:11px; white-space:pre; overflow-x:auto; }
+.ctl .foot { display:flex; flex-direction:column; gap:6px; }
+.ctl a.donate { display:block; text-align:center; color:var(--accent); text-decoration:none; padding:5px; border:1px dashed var(--line2); border-radius:5px; font-size:12px; }
+.ctl a.donate:hover { background:var(--accent-dim); }
+.ctl .problems { font-size:12px; color:var(--bad); }
+#livestatus { font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:none; }
+
+/* log: fills what's left of the sidebar */
+.sec.logsec { flex:1; min-height:220px; border-bottom:0; }
+.loghead { display:flex; align-items:center; gap:6px; }
+.loghead .logclear { margin-left:auto; padding:1px 8px; font-size:11px; }
+.chips { display:flex; gap:4px; flex-wrap:wrap; }
+.chips button { padding:1px 8px; font-size:11px; border-radius:20px; color:var(--muted); background:#101114; }
+.chips button.on { color:#111; background:var(--accent); border-color:var(--accent); }
+.livelog { flex:1; min-height:150px; overflow-y:auto; background:#08090b; border:1px solid var(--line); border-radius:5px; padding:4px 6px; font:11px/1.45 Consolas, monospace; }
+.livelog[data-f="error"] .logline:not(.error), .livelog[data-f="stub"] .logline:not(.stub), .livelog[data-f="reload"] .logline:not(.reload) { display:none; }
+.logline { word-break:break-word; padding:1px 0; border-bottom:1px solid #15161a; }
+.logline .logtime { color:#6b675f; }
+.logline.error { color:#ff7a6a; } .logline.reload { color:#7ee69a; } .logline.stub { color:var(--stub); } .logline.info { color:var(--info); }
+a.codelink { color:#8fd0ff; text-decoration:underline; cursor:pointer; }
+
+/* scene list (test runs) */
+#nav { position:relative; overflow:auto; padding:0 6px 10px; }
 .grp { margin:2px 0; }
-.grp > .gt { display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; border:0; background:none; color:#ffd100; padding:5px 8px; border-radius:4px; cursor:pointer; font:13px Georgia, serif; text-shadow:0 1px 0 #000; }
-.grp > .gt:hover, .sc:hover { background:#2b2418; }
-.gt .n { color:#9a948a; font-size:11px; }
-.sc { display:block; width:100%; text-align:left; border:0; background:none; color:#d8d2c4; padding:3px 8px 3px 22px; border-radius:4px; cursor:pointer; font:12px Georgia, serif; }
-.on { background:#3a2e18 !important; color:#fff !important; box-shadow:inset 3px 0 0 #c9a227; }
+.grp > .gt { display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; border:0; background:none; color:var(--accent); padding:5px 8px; border-radius:4px; cursor:pointer; font-size:13px; }
+.grp > .gt:hover, .sc:hover { background:#24211a; }
+.gt .n { color:var(--muted); font-size:11px; }
+.sc { display:block; width:100%; text-align:left; border:0; background:none; color:#d8d2c4; padding:3px 8px 3px 22px; border-radius:4px; cursor:pointer; font-size:12px; }
+.on { background:var(--accent-dim) !important; color:#fff !important; box-shadow:inset 3px 0 0 var(--accent); }
+.chips button.on, .zoombar button.on { box-shadow:none; }
+.chips button.on { color:#111 !important; background:var(--accent) !important; }
+.zoombar button.on { background:linear-gradient(#5a4512,#2b2008) !important; }
 .grp.closed .sc { display:none; }
 .pager { display:flex; gap:6px; align-items:center; margin:0 0 10px; }
-.pager button { border:1px solid #4a3a1e; background:linear-gradient(#2b2418,#17130c); color:#ffd100; padding:5px 12px; border-radius:5px; cursor:pointer; font:13px Georgia, serif; }
-.pager button:disabled { opacity:.4; cursor:default; }
-main { flex:1; min-width:0; }
-.card { background:linear-gradient(#17181d, #101115); border:2px solid #3a3020; border-radius:8px; padding:14px; margin-bottom:14px; box-shadow:0 0 0 1px #000, 0 6px 20px #0008; }
+
+/* cards + the game screen */
+.card { background:var(--panel); border:1px solid var(--line2); border-radius:8px; padding:12px 14px; margin-bottom:12px; box-shadow:0 4px 18px #0007; }
+main .card p { margin:2px 0 6px; }
+h2 { margin:0 0 4px; font:18px var(--serif); color:var(--gold); text-shadow:0 1px 0 #000; }
+.card.screencard { padding:8px; }
 .problems li { color:var(--bad); }
-.stage { overflow:auto; border-radius:6px; padding:10px; border:1px solid #000;
+.zoombar { display:flex; gap:10px; align-items:center; margin:0 0 8px; flex-wrap:wrap; }
+.zoombar .tg { display:flex; gap:0; align-items:center; }
+.zoombar .tg > button { border-radius:0; margin-left:-1px; }
+.zoombar .tg > :first-child { border-radius:5px 0 0 5px; margin-left:0; }
+.zoombar .tg > :last-child { border-radius:0 5px 5px 0; }
+.zoombar .tg > :only-child { border-radius:5px; }
+.zoombar #zoompct { color:#fff; min-width:52px; text-align:center; font-size:12px; border-top:1px solid var(--line2); border-bottom:1px solid var(--line2); padding:5px 0; background:#0d0e11; }
+.zoombar .spacer { flex:1; }
+.stagecap { font-size:11px; margin-top:6px; text-align:center; }
+.stage { aspect-ratio:16 / 9; max-height:calc(100vh - 200px); margin:auto; overflow:hidden; border-radius:6px; padding:0; border:1px solid #000; box-shadow:0 0 0 1px var(--line2);
   background: radial-gradient(ellipse at 30% 20%, #3a4a5a55 0%, transparent 60%), radial-gradient(ellipse at 80% 80%, #4a3a2a55 0%, transparent 60%), linear-gradient(#1d2833, #11161c); }
 .grid { display:flex; flex-wrap:wrap; gap:12px; }
 .bag { font-size:11px; } .bag b { display:block; margin-bottom:3px; color:var(--gold); }
@@ -58,64 +121,53 @@ main { flex:1; min-width:0; }
 .slot { width:32px; height:32px; border:1px solid #000; box-shadow:inset 0 0 0 1px #3a3a3a; border-radius:3px; font-size:9px; overflow:hidden; display:flex; align-items:flex-end; justify-content:flex-end; padding:1px; position:relative; background:#1a1a1a; color:#fff; }
 .slot span { position:absolute; left:2px; top:1px; font-size:8px; line-height:1; color:#bbb; }
 .slot.moved { outline:2px solid var(--moved); }
-pre { white-space:pre-wrap; font:12px/1.4 Consolas, monospace; max-height:260px; overflow:auto; background:#08090b; color:#d8d2c4; padding:8px; border-radius:4px; margin:0; border:1px solid #2a2a2a; }
-details summary { cursor:pointer; font-weight:600; color:var(--gold); }
+pre { white-space:pre-wrap; font:12px/1.4 Consolas, monospace; max-height:260px; overflow:auto; background:#08090b; color:#d8d2c4; padding:8px; border-radius:5px; margin:0; border:1px solid var(--line); }
+details summary { cursor:pointer; font-weight:600; color:var(--accent); }
+.card.shotcard { display:flex; align-items:center; gap:10px; font-size:12px; padding:7px 12px; border-left:3px solid var(--accent); }
+.card.shotcard > span { flex:1; }
+.card.loading .bar { height:12px; background:#08090b; border:1px solid var(--line2); border-radius:6px; overflow:hidden; margin-top:8px; }
+.card.loading .bar div { height:100%; background:linear-gradient(90deg, #c9a227, var(--gold)); transition:width .2s; }
+
 /* live: only what the game recorded takes clicks; decoration lets them through */
 body.live .stage svg * { pointer-events:none; }
 body.live .stage svg .hit, body.live .stage svg .hit text { pointer-events:visiblePainted; }
 body.live .stage svg .click { cursor:pointer; }
 body.live .stage svg .click:hover { filter:brightness(1.25); }
-/* each clickable thing's whole box; a soft gold glow shows what a click hits */
 body.live .stage svg .hitbox { pointer-events:all; }
 body.live .stage svg .hitbox:hover { fill:rgba(255, 209, 0, .14); stroke:rgba(255, 209, 0, .55); stroke-width:1; }
-.ctl { padding:10px; display:flex; flex-direction:column; gap:8px; overflow:auto; }
-.ctl input { margin:0; }
+/* the game's own buttons on the fake screen (micro menu, bags) */
+body.live .stage svg .uibtn { pointer-events:all; cursor:pointer; }
+body.live .stage svg .uibtn:hover { fill:rgba(255, 209, 0, .18); stroke:rgba(255, 209, 0, .7); stroke-width:1.5; }
+
 main:fullscreen { background:#0d0f13; padding:8px; overflow:auto; }
 main:fullscreen .card.shotcard { display:none; }
 main:fullscreen .stage { max-height:calc(100vh - 70px) !important; height:calc(100vh - 70px); aspect-ratio:auto; }
-.zoombar button.on { background:linear-gradient(#5a4512,#2b2008); color:#fff; border-color:#ffd100; }
-.card.loading .bar { height:14px; background:#08090b; border:1px solid #4a3a1e; border-radius:7px; overflow:hidden; margin-top:8px; }
-.card.loading .bar div { height:100%; background:linear-gradient(#ffd100,#c9a227); transition:width .2s; }
-.card.shotcard { display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:13px; padding:8px 12px; }
-.card.shotcard button { margin-left:auto; border:1px solid #4a3a1e; background:linear-gradient(#2b2418,#17130c); color:#ffd100; padding:3px 10px; border-radius:5px; cursor:pointer; font:13px Georgia, serif; }
-.ctl a.donate { display:block; text-align:center; margin-top:10px; color:#ffd100; font:13px Georgia, serif; text-decoration:none; padding:6px; border:1px dashed #4a3a1e; border-radius:5px; }
-.ctl a.donate:hover { background:#2b2418; }
-a.codelink { color:#8fd0ff; text-decoration:underline; cursor:pointer; }
-.ctl details.addonlist summary { cursor:pointer; color:#ffd100; font-size:13px; margin-top:4px; }
-.ctl details.addonlist p { font-size:12px; margin:6px 0; }
-.ctl .alist { max-height:260px; overflow-y:auto; background:#08090b; border:1px solid #2a2a2a; border-radius:4px; padding:4px 6px; margin:6px 0; font-size:12px; }
-.ctl .alist label { display:block; padding:2px 0; cursor:pointer; }
-.ctl .alist .muted { font-size:11px; }
-.ctl details.mcp { font-size:12px; color:#d8d2c4; }
-.ctl details.mcp summary { cursor:pointer; color:#ffd100; font-size:13px; margin-top:4px; }
-.ctl details.mcp p { margin:6px 0; }
-.ctl pre.mcpcfg { max-height:none; font-size:11px; white-space:pre; overflow-x:auto; }
-.ctl .bgpick { background:#050505; color:#ffd100; border:1px solid #4a3a1e; border-radius:5px; padding:5px 6px; font:12px Georgia, serif; width:100%; }
-.ctl button { border:1px solid #4a3a1e; background:linear-gradient(#2b2418,#17130c); color:#ffd100; padding:6px 10px; border-radius:5px; cursor:pointer; font:13px Georgia, serif; text-align:left; }
-.ctl button:hover { background:linear-gradient(#3a301e,#1f190f); }
-.ctl h4 { margin:6px 0 0; color:#9a948a; font-weight:normal; font-size:12px; }
-.ctl .problems { font-size:12px; color:var(--bad); }
-.ctl .loghead { display:flex; align-items:center; gap:4px; }
-.ctl .logclear { margin-left:auto; padding:1px 8px; font-size:11px; }
-.livelog { height:220px; overflow-y:auto; background:#08090b; border:1px solid #2a2a2a; border-radius:4px; padding:4px 6px; font:11px/1.45 Consolas, monospace; }
-.logline { word-break:break-word; padding:1px 0; border-bottom:1px solid #15161a; }
-.logline .logtime { color:#6b675f; }
-.logline.error { color:#ff7a6a; }
-.logline.reload { color:#7ee69a; }
-.logline.stub { color:#d9b45a; }
-.logline.info { color:#8fb8e8; }
-.livebadge { display:inline-block; margin-left:12px; padding:2px 10px; border-radius:12px; font:13px Georgia, serif; color:#9cf5b0; background:#0f2a18; border:1px solid #2fbf5e; vertical-align:middle; }
-.livebadge b { color:#2fbf5e; animation:livepulse 1.6s ease-in-out infinite; }
-@keyframes livepulse { 50% { opacity:.25; } }
-#editor { position:fixed; z-index:10; display:none; background:#050505; color:#fff; border:1px solid #c9a227; border-radius:3px; padding:4px 6px; font:13px Georgia, serif; }
-#tip { position:fixed; pointer-events:none; background:#060914f0; color:#fff; padding:6px 9px; border:1px solid #8a8a8a; border-radius:4px; font:12px Georgia, serif; display:none; max-width:420px; z-index:9; box-shadow:0 0 0 1px #000; }
+#editor { position:fixed; z-index:10; display:none; background:#050505; color:#fff; border:1px solid #c9a227; border-radius:3px; padding:4px 6px; font:13px var(--serif); }
+#tip { position:fixed; pointer-events:none; background:#060914f0; color:#fff; padding:6px 9px; border:1px solid #8a8a8a; border-radius:4px; font:12px var(--serif); display:none; max-width:420px; z-index:9; box-shadow:0 0 0 1px #000; }
+
+/* phones: the game screen first and full width, the sidebar under it; taps click like the mouse */
+@media (max-width: 820px) {
+  header { padding:6px 10px; gap:8px; position:static; }
+  .mark span, #sub { display:none; } .mark { padding-right:8px; }
+  h1 { font-size:17px; }
+  .wrap { flex-direction:column; padding:8px 8px 24px; gap:8px; }
+  main { order:-1; width:100%; }
+  aside { position:static !important; width:100% !important; max-height:none !important; }
+  .stage { max-height:none !important; }
+  .card { padding:6px; }
+  .zoombar button { padding:6px 10px; }
+  .livelog { height:160px; flex:none; }
+  .stagecap { display:none; }
+}
 </style></head><body>
-<header><h1 id="title">UI Preview</h1>
-<div class="muted" id="sub"></div></header>
+<header>
+<div class="mark" title="Addon Mockery Forever: a fake WoW Forever game for building addons"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="3" width="30" height="26" rx="4" fill="#1d1a14" stroke="#e0b44c" stroke-width="1.5"/><g fill="#e0b44c"><rect x="5" y="7" width="10" height="5" rx="1"/><rect x="17" y="7" width="10" height="5" rx="1" opacity=".55"/><rect x="5" y="14" width="5" height="5" rx="1" opacity=".55"/><rect x="12" y="14" width="10" height="5" rx="1"/><rect x="24" y="14" width="3" height="5" rx="1" opacity=".55"/><rect x="5" y="21" width="10" height="5" rx="1" opacity=".55"/><rect x="17" y="21" width="10" height="5" rx="1"/></g></svg><span>Addon Mockery Forever</span></div>
+<div class="titlebox"><h1 id="title"></h1><span id="ver"></span><span id="sub"></span></div>
+<div class="topright" id="topright"></div></header>
 <div class="wrap"><aside><input id="find" placeholder="Find a scene..."><div id="nav"></div></aside>
 <main id="main"></main></div>
 <div id="tip"></div>
-<input id="editor" placeholder="Type, then Enter">
+<input id="editor" placeholder="Type, then press Enter">
 
 <script>
 const DATA = /*DATA*/null;
@@ -126,10 +178,25 @@ const tip = document.getElementById('tip');
 const NAME = DATA.title || 'Addon';
 // Several addons: a short title ("5 addons"), with their names under it.
 const MANY = NAME.split(' + ');
-document.title = MANY.length > 1 ? `${MANY.length} addons: Addon Mockery Forever` : `${NAME} UI Preview`;
-document.getElementById('title').textContent = MANY.length > 1 ? `${MANY.length} addons` : `${NAME} UI Preview`;
+document.title = `${MANY.length > 1 ? MANY.length + ' addons' : NAME} · Addon Mockery Forever`;
+document.getElementById('title').prepend(MANY.length > 1 ? `${MANY.length} addons` : NAME);
 if (MANY.length > 1) document.getElementById('title').title = MANY.join(', ');
-document.getElementById('sub').textContent = `Version ${DATA.version}. Drawn from what the fake game recorded: windows at the size, spot, colors and text the code asked for, ${DATA.art && DATA.art.real ? "with the game's own art and fonts from your WoW Forever install" : "in a WoW-like style (no WoW Forever install found, so not the game's real art)"}. Game windows are faint outlines. Hover anything for details.`;
+// An unpackaged addon still has the packager's placeholder (@project-version@) as its version.
+const VERSION_TEXT = !DATA.version || /^@.*@$/.test(DATA.version) ? 'Dev copy' : `v${DATA.version}`;
+document.getElementById('ver').textContent = VERSION_TEXT;
+if (VERSION_TEXT === 'Dev copy') document.getElementById('ver').title = 'Not packaged yet, so the addon has no version number';
+document.getElementById('sub').textContent = DATA.art && DATA.art.real ? 'Test run: the scenes it recorded, drawn with the game\'s own art. Hover anything for details.' : 'Test run: the scenes it recorded, in a WoW-like style (no WoW Forever install found). Hover anything for details.';
+// The problems count on the top bar: green when there are none; click it to see them.
+function SetProblems(n, onClick) {
+  const top = document.getElementById('topright');
+  let p = document.getElementById('probpill');
+  if (!p) { p = $('span', { id: 'probpill', class: 'pill' }); top.append(p); }
+  p.className = 'pill ' + (n ? 'bad' : 'ok');
+  p.textContent = n ? `${n} problem${n === 1 ? '' : 's'}` : 'No problems';
+  p.title = n ? 'Click to see them' : 'Nothing went wrong so far';
+  p.onclick = n && onClick ? onClick : null;
+}
+if (!DATA.live) SetProblems((DATA.problems || []).length, () => { const c = document.querySelector('.card.problems'); if (c) c.scrollIntoView({ behavior: 'smooth' }); });
 const rgb = (c, a) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a ?? (c[3] ?? 1)})`;
 // Icons: live pages get them through the server (cached on disk in AddonMockeryForever\icons, and same
 // origin so screenshots can include them); a scene page loads them from Wowhead's icon CDN.
@@ -154,6 +221,36 @@ const MEASURE = document.createElement('canvas').getContext('2d');
 const TextWidth = (s, size, family) => { MEASURE.font = `${size}px ${family}`; return MEASURE.measureText(s).width; };
 // WoW text: |cffRRGGBB colors, |T icons|t, wrapped to a width, with the game's black shadow.
 // valign: 'MIDDLE' (y = middle, the game's default), 'TOP' (y = top edge) or 'BOTTOM' (y = bottom edge).
+let CLIP_N = 0;
+// A generic minimap: drawn ground (grass, dirt, a road, a stream, trees, a few buildings) clipped to
+// the round map, at (cx, cy) with radius r. The same made-up place every time, no game data.
+function GenericMinimap(svg, cx, cy, r) {
+  const id = 'mmclip' + (++CLIP_N), cp = S('clipPath', { id });
+  cp.append(S('circle', { cx: 0, cy: 0, r: 84 })); svg.append(cp);
+  const g = S('g', { transform: `translate(${cx} ${cy}) scale(${r / 84})` });
+  const inner = S('g', { 'clip-path': `url(#${id})` });
+  inner.innerHTML = `
+    <rect x="-90" y="-90" width="180" height="180" fill="#4d5a2e"/>
+    <path d="M-90,-40 C-60,-62 -30,-30 -10,-48 S30,-80 90,-60 L90,-90 L-90,-90Z" fill="#5c6a36"/>
+    <path d="M-90,30 C-62,18 -48,52 -20,44 S10,70 -6,90 L-90,90Z" fill="#3f4a25"/>
+    <path d="M30,10 C50,-6 76,6 90,0 L90,90 L40,90 C52,62 18,40 30,10Z" fill="#6b6a3c"/>
+    <path d="M-34,-20 C-20,-34 6,-30 14,-14 S4,14 -16,12 S-46,-4 -34,-20Z" fill="#7a6e45" opacity=".85"/>
+    <path d="M-90,58 C-50,40 -20,62 6,40 S52,30 90,46" fill="none" stroke="#3d6f8f" stroke-width="7" stroke-linecap="round"/>
+    <path d="M-90,58 C-50,40 -20,62 6,40 S52,30 90,46" fill="none" stroke="#5f95b5" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+    <path d="M-6,-90 C-14,-50 14,-36 4,-10 S-26,30 -14,52 S10,80 4,90" fill="none" stroke="#2e2a1c" stroke-width="9"/>
+    <path d="M-6,-90 C-14,-50 14,-36 4,-10 S-26,30 -14,52 S10,80 4,90" fill="none" stroke="#b39a62" stroke-width="5.5"/>
+    <path d="M4,-10 C28,-6 52,-22 90,-18" fill="none" stroke="#2e2a1c" stroke-width="7"/>
+    <path d="M4,-10 C28,-6 52,-22 90,-18" fill="none" stroke="#a88f58" stroke-width="4"/>
+    <g fill="#8a6a42" stroke="#2a2014" stroke-width="1"><rect x="16" y="-34" width="11" height="9" transform="rotate(-12 21 -30)"/><rect x="-30" y="-6" width="9" height="8" transform="rotate(8 -26 -2)"/><rect x="22" y="2" width="8" height="10"/></g>
+    <g fill="#2d3a1a" stroke="#1d2610" stroke-width=".8">${[[-60, -20], [-52, -28], [-66, -8], [-44, 22], [40, -50], [52, -44], [60, 20], [-70, 40], [66, -30], [-28, 70], [44, 66], [-58, -54]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5.5"/>`).join('')}</g>
+    <circle cx="0" cy="0" r="84" fill="url(#mmshade)"/>`;
+  g.append(inner); svg.append(g);
+  if (!svg.querySelector('#mmshade')) {
+    const d = S('radialGradient', { id: 'mmshade', cx: '.5', cy: '.5', r: '.5' });
+    d.innerHTML = '<stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/>';
+    svg.append(d);
+  }
+}
 function Text(svg, f, x, y, anchor, width, valign) {
   const { size, color } = Font(f);
   const family = FontFamily(f);
@@ -169,6 +266,16 @@ function Text(svg, f, x, y, anchor, width, valign) {
     if (word.includes('\n')) { for (let n = (word.match(/\n/g) || []).length; n > 0; n--) lines.push([]); lineW = 0; continue; }
     const w = TextWidth(word, size, family);
     if (lineW + w > maxW && lineW > 0) { lines.push([]); lineW = 0; if (/^\s+$/.test(word)) continue; }
+    if (w > maxW) {
+      // a word longer than the line (JSON, links): break it by letters, like the game does
+      let bit = '';
+      for (const ch of word) {
+        if (bit && lineW + TextWidth(bit + ch, size, family) > maxW) { lines[lines.length - 1].push([bit, c]); lines.push([]); lineW = 0; bit = ''; }
+        bit += ch;
+      }
+      if (bit) { lines[lines.length - 1].push([bit, c]); lineW += TextWidth(bit, size, family); }
+      continue;
+    }
     lines[lines.length - 1].push([word, c]); lineW += w;
   }
   if (f.maxlines && lines.length > f.maxlines) lines = lines.slice(0, f.maxlines);
@@ -300,7 +407,7 @@ function ArtTileAtlas(a, b, across) {
 }
 const FR = () => (ART && ART.frame) || {};
 // Does this window use one of the game's framed templates (and do we have their art)?
-const GameFramed = f => !!(FR().top && (f.portrait || /ButtonFrameTemplate|DefaultPanel/.test(f.template || '')));
+const GameFramed = f => !!(FR().top && (f.portrait || f.blizz || /ButtonFrameTemplate|DefaultPanel/.test(f.template || '')));
 // Under the window's contents: the rock background and the title bar.
 function FrameBack(svg, f, b) {
   const A = FR(), g = S('g', { filter: 'url(#shadow)' });
@@ -312,12 +419,18 @@ function FrameBack(svg, f, b) {
 }
 // On top of the window's contents: the portrait and the metal border (Blizzard's NineSliceLayouts).
 function FrameBorder(svg, f, b) {
-  const A = FR(), portrait = !!f.portrait, put = el => el && svg.append(el);
+  const A = FR(), portrait = !!f.portrait && !f.noPortrait, put = el => el && svg.append(el);
   if (portrait) {
     const cx = b.x - 5 + 31, cy = b.y - 7 + 31, r = 30;
     const id = 'por' + (++ART_N), clip = S('clipPath', { id }); clip.append(S('circle', { cx, cy, r })); svg.append(clip);
     svg.append(S('circle', { cx, cy, r, fill: '#000' }));
-    if (DATA.logo) svg.append(S('image', { href: DATA.logo, x: cx - r, y: cy - r, width: r * 2, height: r * 2, 'clip-path': `url(#${id})` }));
+    // the game's own windows show their own picture (an atlas or texture); addon windows the addon's logo
+    const pic = f.portraitAt ? ArtImg(f.portraitAt.key, { x: cx - r, y: cy - r, width: r * 2, height: r * 2 }, f.portraitAt.tc, { 'clip-path': `url(#${id})` })
+      : f.portraitArt ? ArtImg(f.portraitArt, { x: cx - r, y: cy - r, width: r * 2, height: r * 2 }, null, { 'clip-path': `url(#${id})` }) : null;
+    if (pic) svg.append(pic);
+    else if (f.blizz && /^unit:/.test(f.portraitTex || '')) { const ic = IconUrl(/player/.test(f.portraitTex) ? 'classicon_mage' : 'inv_misc_head_human_01'); svg.append(S('image', { href: ic, x: cx - r, y: cy - r, width: r * 2, height: r * 2, 'clip-path': `url(#${id})` })); }
+    else if (f.blizz) {}
+    else if (DATA.logo) svg.append(S('image', { href: DATA.logo, x: cx - r, y: cy - r, width: r * 2, height: r * 2, 'clip-path': `url(#${id})` }));
     else {
       const own = String(f.root || f.name || '').replace(/^[^A-Za-z]+/, '');
       Text(svg, { text: own ? own[0].toUpperCase() : 'A', font: 'GameFontNormalHuge' }, cx, cy, 'middle');
@@ -431,8 +544,7 @@ function ScreenReal(svg, scene) {
 
   // Minimap: the border texture (zone bar on top, gold ring) sized so the ring sits where the map is.
   const k = 94 / 73, mx = 1802, my = 126;
-  svg.append(S('circle', { cx: mx, cy: my, r: 84, fill: 'url(#mm)' }));
-  svg.append(S('polygon', { points: '1760,96 1812,74 1858,110 1840,166 1776,170', fill: '#8a7a50', opacity: .45 }));
+  GenericMinimap(svg, mx, my, 84);
   if (A.mmBorder) put(ArtImg(A.mmBorder, { x: mx - 168.5 * k, y: my - 106 * k, width: 256 * k, height: 256 * k }));
   Text(svg, { text: 'Undercity', font: 'GameFontNormal' }, mx, my - 106 * k + 13.5 * k, 'middle');
   if (A.mmArrow) put(ArtImg(A.mmArrow, { x: mx - 16, y: my - 16, width: 32, height: 32 }));
@@ -441,7 +553,7 @@ function ScreenReal(svg, scene) {
 
   // Chat (bottom left): bare text with the game's chat buttons beside it.
   const chat = (scene.chat || []).slice(-10);
-  const lines = chat.length ? chat : ['|cffffd100[General]|r Nothing said in this step.'];
+  const lines = chat.length ? chat : ['|cffffd100[General]|r Nothing in chat yet.'];
   const top = 948 - lines.length * 20;
   lines.forEach((line, i) => Text(svg, { rich: String(line).length > 84 ? String(line).slice(0, 82) + '...' : String(line), font: 'ChatFontNormal', tcolor: [1, 1, 1] }, 146, top + i * 20, 'start'));
   [[A.chat, 780], [A.chatUp, 822], [A.chatDown, 862], [A.chatEnd, 902]].forEach(([key, y]) => key && put(ArtImg(key, { x: 102, y, width: 34, height: 34 })));
@@ -478,7 +590,9 @@ function ScreenReal(svg, scene) {
   Text(svg, { text: '1', font: 'GameFontNormalSmall' }, X0 + 538 * s, bot - 21 * s, 'middle');
   // Micro menu: 28x58 buttons, 25 apart, starting 546 in.
   ['microCharacter', 'microSpellbook', 'microTalents', 'microQuest', 'microSocials', 'microLFG', 'microMainMenu', 'microHelp'].forEach((key, i) => {
-    if (A[key]) put(ArtImg(A[key], { x: X0 + (546 + 25 * i) * s, y: bot - 2 * s - 58 * s, width: 28 * s, height: 58 * s }));
+    const r = { x: X0 + (546 + 25 * i) * s, y: bot - 2 * s - 58 * s, width: 28 * s, height: 58 * s };
+    if (A[key]) put(ArtImg(A[key], r));
+    UiButton(svg, { ...r, y: r.y + 18 * s, height: r.height - 18 * s }, MICRO[i]);
   });
   // Bags (right end): the backpack, four bags and the key ring.
   const bag = 37 * s, rightX = X0 + 1024 * s - 6 * s;
@@ -486,6 +600,20 @@ function ScreenReal(svg, scene) {
   if (A.backpack) put(ArtImg(A.backpack, { x: bx(0), y: by, width: bag, height: bag }));
   for (let i = 1; i <= 4; i++) { icon('inv_misc_bag_08', bx(i), by, bag); slot(bx(i), by, bag); }
   if (A.keyring) put(ArtImg(A.keyring, { x: bx(4) - 5 * s - 18 * s, y: bot - 2 * s - 39 * s, width: 18 * s, height: 39 * s }, [0, 0.5625, 0, 0.609375]));
+  for (let i = 0; i <= 4; i++) UiButton(svg, { x: bx(i), y: by, width: bag, height: bag }, ['toggle-bags', i ? `Bag ${i}` : 'Backpack']);
+  UiButton(svg, { x: mx - 70, y: my - 70, width: 140, height: 140 }, ['toggle-map', 'World map']);
+}
+// The game's own buttons drawn on the fake screen (micro menu, bags, minimap): live, they do what
+// they do in game, through the matching "Make something happen" event (only when the fake game has it).
+const MICRO = [['toggle-character', 'Character'], ['toggle-spellbook', 'Spellbook'], ['toggle-talents', 'Talents'], ['toggle-questlog', 'Quest log'],
+  ['toggle-social', 'Social'], [null, 'Group finder'], ['toggle-gamemenu', 'Game menu'], [null, 'Help']];
+function UiButton(svg, r, [event, label]) {
+  if (!DATA.live || !event || !(DATA.events || []).some(e => e[1] === event)) return;
+  const el = S('rect', { ...r, class: 'uibtn', fill: 'transparent', rx: 3 });
+  el.append(S('title'));
+  el.firstChild.textContent = label;
+  el.addEventListener('click', e => { e.stopPropagation(); LivePost('/event', { name: event }); });
+  svg.append(el);
 }
 function Screen(svg, scene) {
   if (ART && ART.screen && ART.screen.bar) {
@@ -563,8 +691,7 @@ function ScreenPlain(svg, scene) {
   // Minimap (top right): zone name bar, round map, zoom buttons.
   svg.append(S('rect', { x: 1680, y: 4, width: 216, height: 26, rx: 4, fill: '#0a0a0a', stroke: '#8a7a50', 'stroke-width': 1.5 }));
   Text(svg, { text: 'Undercity', font: 'GameFontNormal' }, 1788, 17, 'middle');
-  svg.append(S('circle', { cx: 1802, cy: 126, r: 88, fill: 'url(#mm)' }));
-  svg.append(S('polygon', { points: '1760,96 1812,74 1858,110 1840,166 1776,170', fill: '#8a7a50', opacity: .45 }));
+  GenericMinimap(svg, 1802, 126, 88);
   svg.append(S('circle', { cx: 1802, cy: 126, r: 88, fill: 'none', stroke: '#9a8a5a', 'stroke-width': 6 }));
   svg.append(S('circle', { cx: 1802, cy: 126, r: 94, fill: 'none', stroke: '#2a2418', 'stroke-width': 4 }));
   svg.append(S('polygon', { points: '1802,114 1810,136 1802,131 1794,136', fill: '#fff' }));
@@ -576,7 +703,7 @@ function ScreenPlain(svg, scene) {
 
   // Chat (bottom left): bare text over the world, with the chat buttons beside it.
   const chat = (scene.chat || []).slice(-10);
-  const lines = chat.length ? chat : ['|cffffd100[General]|r Nothing said in this step.'];
+  const lines = chat.length ? chat : ['|cffffd100[General]|r Nothing in chat yet.'];
   const top = 948 - lines.length * 20;
   lines.forEach((line, i) => Text(svg, { rich: String(line).length > 84 ? String(line).slice(0, 82) + '...' : String(line), font: 'ChatFontNormal', tcolor: [1, 1, 1] }, 146, top + i * 20, 'start'));
   [['💬', 780], ['▲', 822], ['▼', 862], ['⤓', 902]].forEach(([t, y]) => {
@@ -615,6 +742,7 @@ function ScreenPlain(svg, scene) {
     const x = 912 + i * 30;
     svg.append(S('rect', { x, y: 1030, width: 28, height: 42, rx: 3, fill: '#000', stroke: '#6a5a3a' }));
     svg.append(S('image', { href: ZI(n), x: x + 2, y: 1040, width: 24, height: 24 }));
+    UiButton(svg, { x, y: 1030, width: 28, height: 42 }, MICRO[i]);
   });
   svg.append(S('rect', { x: 1168, y: 1032, width: 18, height: 40, rx: 3, fill: '#1a1a1a', stroke: '#6a5a3a' }));
   svg.append(S('image', { href: ZI('inv_misc_key_03'), x: 1169, y: 1042, width: 16, height: 16 }));
@@ -622,6 +750,7 @@ function ScreenPlain(svg, scene) {
     const x = 1196 + i * 50;
     svg.append(S('rect', { x: x - 2, y: 1028, width: 46, height: 46, rx: 4, fill: '#000', stroke: '#6a5a3a' }));
     svg.append(S('image', { href: ZI(n), x, y: 1030, width: 42, height: 42 }));
+    UiButton(svg, { x: x - 2, y: 1028, width: 46, height: 46 }, ['toggle-bags', i === 4 ? 'Backpack' : `Bag ${4 - i}`]);
   });
 }
 let WHOLE = true;
@@ -664,12 +793,12 @@ function ZoomBy(f, cx, cy) {
 function ZoomBar() {
   const b = (label, title, fn) => { const x = $('button', { title }, label); x.onclick = fn; return x; };
   const fit = () => { if (FIT) { const pad = 30, w = Math.max(FIT.w + pad * 2, (FIT.h + pad * 2) * 1920 / 1080); SetView({ x: FIT.x + FIT.w / 2 - w / 2, y: FIT.y + FIT.h / 2 - w * 1080 / 1920 / 2, w, h: w * 1080 / 1920 }); } };
+  const g = (...kids) => $('div', { class: 'tg' }, ...kids);
   return $('div', { class: 'zoombar' },
-    b('−', 'Zoom out', () => ZoomBy(1.25)), $('span', { id: 'zoompct' }, Math.round(1920 / (VIEW ? VIEW.w : 1920) * 100) + '%'),
-    b('+', 'Zoom in', () => ZoomBy(0.8)), b('Fit windows', 'Zoom to the addon\'s windows', fit), b('Whole screen', 'Show the whole screen', () => SetView(null)),
-    b('📷 Screenshot', 'Save what you see (zoom included) as a PNG', Shot),
-    b(ADDON_ONLY ? '⛶ Back to the game screen' : '⛶ Addon only', 'Just your addon\'s windows, full screen (Escape to come back)', () => AddonOnly(!ADDON_ONLY)),
-    ...(DATA.live ? [(() => {
+    g(b('−', 'Zoom out', () => ZoomBy(1.25)), $('span', { id: 'zoompct' }, Math.round(1920 / (VIEW ? VIEW.w : 1920) * 100) + '%'), b('+', 'Zoom in', () => ZoomBy(0.8))),
+    g(b('Fit windows', 'Zoom to the addon\'s windows', fit), b('Whole screen', 'Show the whole screen', () => SetView(null))),
+    $('span', { class: 'spacer' }),
+    g(...(DATA.live ? [(() => {
       // Touch screens have no Shift: this switch makes a drag move the window under your finger.
       const m = b(MOVE_MODE ? '✥ Moving windows' : '✥ Move windows', 'On: dragging a window moves it (same as Shift+drag)', () => {
         MOVE_MODE = !MOVE_MODE; m.textContent = MOVE_MODE ? '✥ Moving windows' : '✥ Move windows';
@@ -679,8 +808,12 @@ function ZoomBar() {
       if (MOVE_MODE) m.classList.add('on');
       return m;
     })()] : []),
-    $('span', { class: 'muted', id: 'shotnote' }, 'Wheel zooms, drag an empty spot to move around, Shift+drag moves a window.'));
+    b(ADDON_ONLY ? '⛶ Game screen' : '⛶ Addon only', 'Just your addon\'s windows, full screen (Escape to come back)', () => AddonOnly(!ADDON_ONLY)),
+    b('📷 Screenshot', 'Save what you see (zoom included) as a PNG', Shot)));
 }
+const StageCaption = () => $('div', { class: 'muted stagecap', id: 'shotnote' }, DATA.live
+  ? 'Wheel zooms · drag an empty spot to move around · Shift+drag moves a window · the bag and menu buttons at the bottom work like in game'
+  : 'Wheel zooms · drag an empty spot to move around');
 
 // Screenshot: what's in view right now (zoom included), as a 1920x1080 PNG (twice that when zoomed
 // in a lot, so it stays sharp). Live: saved by the server in AddonMockeryForever\screenshots. Scene pages:
@@ -794,8 +927,8 @@ window.addEventListener('pointerup', EndDrag);
 window.addEventListener('pointercancel', EndDrag);
 function Stage(scene) {
   const fr = scene.frames.filter(f => f.layer !== 'HIGHLIGHT');
-  if (!fr.length) return $('div', { class: 'muted' }, 'No windows in this step.');
-  const ours = fr.filter(f => !f.game);
+  if (!fr.length) return $('div', { class: 'muted' }, 'No addon windows open.');
+  const ours = fr.filter(f => !f.game && !f.blizz);
   const box = ours.length ? ours : fr;
   let L = Infinity, R = -Infinity, T = -Infinity, B = Infinity;
   for (const f of box) { if (f.kind === 'FontString' && !f.text) continue; L = Math.min(L, f.l); R = Math.max(R, f.r); T = Math.max(T, f.t); B = Math.min(B, f.b); }
@@ -813,12 +946,28 @@ function Stage(scene) {
   const add = (el, f) => { Hover(el, f); if (DATA.live) Live(el, f); return el; };
   const hitboxes = [];
   const portraits = [];
+  // A framed window's title text sits on its title bar, over the border (drawn after it).
+  const titles = [];
+  const flush = () => {
+    for (const [pf, pb] of portraits) GameFramed(pf) ? FrameBorder(svg, pf, pb) : Portrait(svg, pf, pb);
+    portraits.length = 0;
+    for (const t of titles) TextOf(t);
+    titles.length = 0;
+  };
+  const TextOf = f => {
+    const j = f.justify || (f.wide ? 'LEFT' : null);
+    const anchor = j === 'LEFT' ? 'start' : j === 'RIGHT' ? 'end' : 'middle';
+    const x = anchor === 'start' ? f.l : anchor === 'end' ? f.r : f.l + W(f) / 2;
+    const v = f.justifyV === 'TOP' || f.justifyV === 'BOTTOM' ? f.justifyV : 'MIDDLE';
+    const y = v === 'TOP' ? Y(f) : v === 'BOTTOM' ? Y(f) + H(f) : Y(f) + H(f) / 2;
+    add(Text(svg, f, x, y, anchor, f.sized && !f.nowrap ? W(f) : null, v), f);
+  };
   for (const f of fr) {
+    if (ADDON_ONLY && f.blizz) continue;
     // A window's portrait goes on top of that window's own parts, but under the windows after it.
-    if (portraits.length && f.root !== portraits[portraits.length - 1][0].root) {
-      for (const [pf, pb] of portraits) GameFramed(pf) ? FrameBorder(svg, pf, pb) : Portrait(svg, pf, pb);
-      portraits.length = 0;
-    }
+    if (portraits.length && f.root !== portraits[portraits.length - 1][0].root) flush();
+    if (portraits.length && f.kind === 'FontString' && f.text && f.root === portraits[portraits.length - 1][0].root && GameFramed(portraits[portraits.length - 1][0])
+      && Y(f) - portraits[portraits.length - 1][1].y < 22 && Y(f) >= portraits[portraits.length - 1][1].y - 4) { titles.push(f); continue; }
     const b = { x: f.l, y: Y(f), width: Math.max(W(f), 0.5), height: Math.max(H(f), 0.5) };
     const op = f.alpha ?? 1;
     // Live: anything clickable (button, tab, row, checkbox, text box) takes clicks on its whole
@@ -911,7 +1060,15 @@ function Stage(scene) {
     }
     if (f.kind === 'EditBox') {
       svg.append(add(S('rect', { ...b, rx: 3, fill: '#050505', stroke: '#5a5a5a', 'stroke-width': 1.2 }), f));
-      if (f.text) Text(svg, { ...f, font: f.font || 'GameFontHighlight' }, f.l + 5, Y(f) + H(f) / 2, 'start'); continue;
+      if (f.text && f.multiline) {
+        // Multi-line (chat boxes, export text): wrapped from the top left, cut off at the box's edge
+        // like its scroll frame does in game.
+        const font = f.font || 'ChatFontNormal', lh = Font({ font }).size + 2;
+        const t = Text(svg, { ...f, font, maxlines: Math.max(1, Math.floor((H(f) - 4) / lh)) }, f.l + 3, Y(f) + 3, 'start', W(f) - 6, 'TOP');
+        const id = 'eb' + (++CLIP_N), cp = S('clipPath', { id });
+        cp.append(S('rect', b)); svg.append(cp); t.setAttribute('clip-path', `url(#${id})`);
+      } else if (f.text) Text(svg, { ...f, font: f.font || 'GameFontHighlight' }, f.l + 5, Y(f) + H(f) / 2, 'start');
+      continue;
     }
     if (f.kind === 'StatusBar') {
       svg.append(add(S('rect', { ...b, fill: '#111', stroke: '#000' }), f));
@@ -956,12 +1113,12 @@ function Stage(scene) {
       add(Text(svg, f, x, y, anchor, f.sized && !f.nowrap ? W(f) : null, v), f);
     }
   }
-  for (const [f, b] of portraits) GameFramed(f) ? FrameBorder(svg, f, b) : Portrait(svg, f, b);
-  return $('div', {}, ZoomBar(), $('div', { class: 'stage' }, svg));
+  flush();
+  return $('div', {}, ZoomBar(), $('div', { class: 'stage' }, svg), StageCaption());
 }
 function Hover(el, f) {
   el.addEventListener('mousemove', e => { tip.style.display = 'block'; tip.style.left = e.clientX + 12 + 'px'; tip.style.top = e.clientY + 12 + 'px';
-    tip.textContent = `${f.kind}${f.name ? ' ' + f.name : ''}${f.text ? ': "' + f.text + '"' : ''}  ${Math.round(f.r - f.l)}x${Math.round(f.t - f.b)} at (${Math.round(f.l)}, ${Math.round(1080 - f.t)})${f.out ? '  OUTSIDE ITS WINDOW' : ''}${f.enabled === false ? '  disabled' : ''}`; });
+    tip.textContent = `${f.kind}${f.name ? ' ' + f.name : ''}${f.text ? ': "' + f.text + '"' : ''} · ${Math.round(f.r - f.l)}x${Math.round(f.t - f.b)} at (${Math.round(f.l)}, ${Math.round(1080 - f.t)})${f.out ? ' · outside its window' : ''}${f.enabled === false ? ' · disabled' : ''}`; });
   el.addEventListener('mouseleave', () => tip.style.display = 'none');
 }
 const BAGNAME = { 0: 'Backpack', 1: 'Bag 1', 2: 'Bag 2', 3: 'Bag 3', 4: 'Bag 4', 5: 'Reagent bag', 6: 'Bank tab 1', 7: 'Bank tab 2' };
@@ -995,13 +1152,13 @@ function Show(i) {
   const prev = $('button', {}, '◀ Prev'), next = $('button', {}, 'Next ▶');
   prev.disabled = i === 0; next.disabled = i === DATA.scenes.length - 1;
   prev.onclick = () => Show(i - 1); next.onclick = () => Show(i + 1);
-  main.append($('div', { class: 'pager' }, prev, next, $('span', { class: 'muted' }, `Scene ${i + 1} of ${DATA.scenes.length}  (arrow keys work too)`)));
-  if (DATA.problems.length) main.append($('div', { class: 'card problems' }, $('b', {}, `${DATA.problems.length} problems found`), $('ul', {}, ...DATA.problems.map(p => $('li', {}, p)))));
+  main.append($('div', { class: 'pager' }, prev, next, $('span', { class: 'muted' }, `Scene ${i + 1} of ${DATA.scenes.length} (arrow keys work too)`)));
+  if (DATA.problems.length) main.append($('div', { class: 'card problems' }, $('b', {}, `${DATA.problems.length} problem${DATA.problems.length === 1 ? "" : "s"} found`), $('ul', {}, ...DATA.problems.map(p => $('li', {}, p)))));
   main.append($('div', { class: 'card' }, $('h2', {}, sc.title), $('p', { class: 'muted' }, sc.note || ''), Stage(sc)));
   if (sc.before && sc.moves) {
-    const d = $('details', { class: 'card' }, $('summary', {}, `Bags before/after (${sc.moves.length} moves)`));
+    const d = $('details', { class: 'card' }, $('summary', {}, `Bags before/after (${sc.moves.length} move${sc.moves.length === 1 ? "" : "s"})`));
     d.append(Bags(sc.before, null, 'Before'), Bags(sc.bags, sc.moves, 'After (green = where something landed)'));
-    d.append($('pre', {}, sc.moves.map(m => `${m.id}  ${BAGNAME[m.from[0]]} slot ${m.from[1]}  ->  ${BAGNAME[m.to[0]]} slot ${m.to[1]}`).join('\n') || 'nothing moved'));
+    d.append($('pre', {}, sc.moves.map(m => `${m.id}  ${BAGNAME[m.from[0]]} slot ${m.from[1]}  ->  ${BAGNAME[m.to[0]]} slot ${m.to[1]}`).join('\n') || 'Nothing moved.'));
     main.append(d);
   }
   if (sc.chat && sc.chat.length) main.append($('details', { class: 'card' }, $('summary', {}, 'Chat during this step'), $('pre', {}, sc.chat.map(s => String(s).replace(/\|T.*?\|t/g, '').replace(/\|c[0-9a-f]{8}/gi, '').replace(/\|r/g, '').replace(/\|H[^|]*\|h/g, '').replace(/\|h/g, '')).join('\n'))));
@@ -1014,7 +1171,7 @@ async function LivePost(url, body) {
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
     LiveDraw(await r.json(), true);
-  } catch (e) { LiveStatus('The fake game stopped (is addonmock.js --live still running?)'); }
+  } catch (e) { LiveStatus('Lost the fake game. Is Addon Mockery Forever still running?'); }
   LIVE_BUSY = false;
 }
 function Live(el, f) {
@@ -1078,20 +1235,28 @@ function LogFrom(state) {
   for (const p of state.problems || []) {
     // an older server sends the stand-ins as a problem line
     const old = /^Missing API \(stubbed, \d+\): (.+)$/.exec(p);
-    if (old) old[1].split(', ').forEach(m => LogLine('stub', 'Stood in for ' + m));
+    if (old) old[1].split(', ').forEach(m => LogLine('stub', 'Stand-in for ' + m));
     else LogLine('error', p);
   }
   for (const c of state.chat || []) {
     const line = clean(c);
-    if (/^LUA ERROR/.test(line)) LogLine('error', line.replace(/^LUA ERROR\s*/, 'Lua error '));
-    else if (/\[AddonMockeryForever\] Reloaded/.test(line)) LogLine('reload', line.replace(/^\[AddonMockeryForever\]\s*/, ''));
+    if (/^LUA ERROR/.test(line)) LogLine('error', line.replace(/^LUA ERROR\s*/, 'Lua error: '));
+    else if (/^\[Addon Mockery Forever\]\s*Reloaded/.test(line)) LogLine('reload', line.replace(/^\[Addon Mockery Forever\]\s*/, ''));
   }
   for (const n of state.notes || []) LogLine('info', n.text);
   for (const m of state.missing || []) {
-    if (typeof m === 'string') { LogLine('stub', 'Stood in for ' + m); continue; }
-    if (m.how === 'unknown') LogLine('error', `${m.name} isn't in Forever's API${m.info ? ': ' + m.info : ''}`);
-    else LogLine('stub', `Stood in for ${m.name}${m.info ? ': ' + m.info : ''}`);
+    if (typeof m === 'string') { LogLine('stub', 'Stand-in for ' + m); continue; }
+    if (m.how === 'unknown') LogLine('error', `${m.name} isn't in WoW Forever's API${m.info ? ': ' + m.info : ''}`);
+    else LogLine('stub', `Stand-in for ${m.name}${m.info ? ': ' + m.info : ''}`);
   }
+}
+// The log's filter chips: '' = everything, or one kind (error, stub, reload).
+function LogFilter(f) {
+  const log = document.getElementById('livelog');
+  if (!log) return;
+  log.dataset.f = f || '';
+  document.querySelectorAll('.chips button').forEach(c => c.classList.toggle('on', (c.dataset.f || '') === (f || '')));
+  log.scrollTop = log.scrollHeight;
 }
 function LiveStatus(text) { const s = document.getElementById('livestatus'); if (s) s.textContent = text; }
 let BG_HINT_CLOSED = false;
@@ -1128,7 +1293,7 @@ function LiveDraw(state, force) {
   }
   // A screenshot taken while this runs: offer it as the background.
   if (state.newShot) {
-    const use = $('button', {}, 'Use it as the background');
+    const use = $('button', {}, 'Use as background');
     use.onclick = () => fetch('/bg', { method: 'POST', body: JSON.stringify({ id: state.newShot.id }) }).then(() => location.reload());
     main.append($('div', { class: 'card shotcard' }, $('b', {}, 'New screenshot found. '), $('span', { class: 'muted' }, state.newShot.name + ' '), use));
   } else if (ART && ART.real && !state.bgIsShot && !BG_HINT_CLOSED) {
@@ -1136,78 +1301,75 @@ function LiveDraw(state, force) {
     const close = $('button', { title: 'Hide this' }, '×');
     close.onclick = () => { BG_HINT_CLOSED = true; try { localStorage.setItem('addonmock-bghint', '1'); } catch (e) {} LIVE_LAST = null; };
     main.append($('div', { class: 'card shotcard' },
-      $('b', {}, 'Make it your own world: '),
-      $('span', {}, 'in WoW Forever, stand somewhere you like, press '), $('b', {}, 'Alt+Z'),
-      $('span', {}, ' to hide your UI, then '), $('b', {}, 'Print Screen'),
-      $('span', {}, '. The screenshot shows up here to use as the background. Until then it\'s a Classic loading screen.'), close));
+      $('span', {}, $('b', {}, 'Make it your own world: '), 'in WoW Forever, stand somewhere you like, press ', $('b', {}, 'Alt+Z'),
+        ' to hide your UI, then ', $('b', {}, 'Print Screen'),
+        '. The screenshot shows up here to use as the background. Until then it\'s a WoW Forever loading screen.'), close));
   }
-  main.append($('div', { class: 'card' }, Stage({ frames: state.frames || [], chat: state.chat || [] })));
+  main.append($('div', { class: 'card screencard' }, Stage({ frames: state.frames || [], chat: state.chat || [] })));
   LogFrom(state);
+  SetProblems((state.problems || []).length, () => LogFilter('error'));
   LiveStatus('Running. Click buttons, tabs and rows; right-click works; click a text box to type.');
 }
 function LiveStart() {
   document.body.classList.add('live');
-  document.getElementById('title').append($('span', { class: 'livebadge', title: 'Changes to the addon or to Addon Mockery Forever show up here by themselves.' },
-    $('b', {}, '● '), 'Live: updates when files change · page from ' + new Date().toLocaleTimeString()));
+  document.getElementById('topright').prepend($('span', { class: 'pill live', title: 'Changes to the addon or to Addon Mockery Forever show up here by themselves. Page loaded ' + new Date().toLocaleTimeString() },
+    $('b', {}, '●'), 'Live'));
   // the zoom from before a reload
   try { const v = JSON.parse(sessionStorage.getItem('addonmock-view') || 'null'); if (v && v.w) VIEW = v; sessionStorage.removeItem('addonmock-view'); } catch (e) {}
-  document.getElementById('sub').textContent = `Version ${DATA.version}, running live in the fake game: click around like in game. ${DATA.art && DATA.art.real ? "The game's own art and fonts, read from your WoW Forever install." : "A WoW-like look (no WoW Forever install found, so not the game's art). Icons need internet."}`;
+  document.getElementById('sub').textContent = DATA.art && DATA.art.real ? 'Running live: click around like in game.' : 'Running live (no WoW Forever install found, so a WoW-like look; icons need internet).';
   const aside = document.querySelector('aside');
   aside.innerHTML = '';
   const ctl = $('div', { class: 'ctl' });
-  const cmd = $('input', { placeholder: 'Slash command, e.g. /wsgs' });
-  cmd.addEventListener('keydown', k => { if (k.key === 'Enter' && cmd.value.trim()) { LivePost('/cmd', { line: cmd.value.trim() }); cmd.value = ''; } });
-  const esc = $('button', {}, 'Escape (close the top window)');
+  const sec = (title, ...kids) => $('div', { class: 'sec' }, ...(title ? [$('h4', {}, title)] : []), ...kids);
+
+  // Command: a slash command like typing it in chat, then Escape and Reload side by side.
+  const cmd = $('input', { placeholder: 'Type a slash command, like /reload', title: 'Runs it like typing it in chat' });
+  cmd.addEventListener('keydown', k => { if (k.key === 'Enter' && cmd.value.trim()) { let v = cmd.value.trim(); if (v[0] !== '/') v = '/' + v; LivePost('/cmd', { line: v }); cmd.value = ''; } });
+  const esc = $('button', { title: 'Closes the top window, like Escape in game' }, 'Escape');
   esc.onclick = () => LivePost('/escape');
-  // Reload addons = /reload in game (the addon files and the fake game, a moment). Restart
-  // Addon Mockery Forever = the whole program again (for changes to Addon Mockery Forever itself); the page waits for it.
+  // Reload addons = /reload in game (the addon files and the fake game, a moment). Restart = the
+  // whole program again (after updating Addon Mockery Forever); the page waits for it.
   const reloadBtn = $('button', { title: 'Like /reload in game: loads the addon files again' }, '⟳ Reload addons');
   reloadBtn.onclick = () => LivePost('/reload', { why: 'Reload addons button' });
-  const restartBtn = $('button', { title: 'Starts Addon Mockery Forever itself again (after changes to Addon Mockery Forever). The page comes back by itself.' }, '⏻ Restart Addon Mockery Forever');
-  restartBtn.onclick = async () => {
-    LiveStatus('Restarting Addon Mockery Forever...');
-    LIVE_BUSY = true;
-    try { await fetch('/restart', { method: 'POST', body: '{}' }); } catch (e) {}
-    for (let i = 0; i < 60; i++) {
-      await new Promise(r => setTimeout(r, 500));
-      if (i < 2) continue; // the old one is still letting go
-      try { const r = await fetch('/state'); if (r.ok) { location.reload(); return; } } catch (e) {}
-    }
-    LIVE_BUSY = false;
-    LiveStatus('Addon Mockery Forever didn\'t come back. Start it again from Addon Mockery Forever.exe.');
-  };
-  ctl.append($('h4', {}, 'Run a command'), cmd, esc, reloadBtn, restartBtn);
-  // The fake screen's background: Forever's loading screens or your own screenshots (cropped to
-  // their middle, away from your UI). A screenshot taken with the UI hidden (Alt+Z) looks best.
+  ctl.append(sec('Command', $('div', { class: 'cmdbox' }, cmd), $('div', { class: 'row2' }, esc, reloadBtn)));
+
+  // Make something happen: game events (bank, mail, windows...) as a compact grid.
+  if ((DATA.events || []).length) {
+    const grid = $('div', { class: 'row2' });
+    for (const [label, name] of DATA.events) { const b = $('button', { title: label }, label); b.onclick = () => LivePost('/event', { name }); grid.append(b); }
+    ctl.append(sec('Make something happen', grid));
+  }
+
+  // Screen: the background behind the fake screen and your code editor.
+  const screen = sec('Screen');
   if (ART && (ART.bgs || []).length) {
     const pick = $('select', { class: 'bgpick', title: 'The picture behind the fake screen. Screenshots are cropped to their middle; for a clean one, hide the UI in game (Alt+Z) and take a screenshot.' });
-    for (const b of [...ART.bgs, { id: 'plain', label: 'Plain (drawn ground)' }]) {
+    for (const b of [...ART.bgs, { id: 'plain', label: 'Plain (no picture)' }]) {
       const o = $('option', { value: b.id }, b.label);
       if (b.id === ART.bgId) o.selected = true;
       pick.append(o);
     }
     pick.onchange = () => fetch('/bg', { method: 'POST', body: JSON.stringify({ id: pick.value }) }).then(() => location.reload());
-    ctl.append($('h4', {}, 'Background'), pick);
+    screen.append($('label', { class: 'muted', style: 'font-size:12px' }, 'Background'), pick);
   }
-  // Free and open source: a small link for anyone who wants to chip in.
-  setTimeout(() => ctl.append($('a', { class: 'donate', href: 'https://donorbox.org/generalwrex', target: '_blank', rel: 'noopener', title: 'Addon Mockery Forever is free. If it saves you time, you can support it here.' }, '♥ Support Addon Mockery Forever')), 0);
-  // Your code editor: file:line links in the Log open there; and the addon's folder in one click.
   if (DATA.editors && DATA.editors.list.length) {
-    const sel = $('select', { class: 'bgpick', title: 'Clicking file:line in the Log opens it here' });
+    const sel = $('select', { class: 'bgpick', title: 'file:line links in the Log open in this editor' });
     for (const e of DATA.editors.list) { const o = $('option', { value: e.id }, e.name); if (e.id === DATA.editors.current) o.selected = true; sel.append(o); }
     sel.onchange = () => fetch('/editor', { method: 'POST', body: JSON.stringify({ id: sel.value }) });
     const folder = $('button', {}, '📂 Open the addon in the editor');
     folder.onclick = () => fetch('/open', { method: 'POST', body: JSON.stringify({ folder: true }) });
-    ctl.append($('h4', {}, 'Code editor (file:line links open here)'), sel, folder);
+    screen.append($('label', { class: 'muted', style: 'font-size:12px' }, 'Code editor'), sel, folder);
   }
-  // Every addon on this PC (the app's Addons folder and the game's AddOns folder): tick and load.
+  if (screen.children.length > 1) ctl.append(screen);
+
+  // Every addon on this PC (the app's Addons folder and the game's AddOns folder): check and load.
   {
-    const box = $('details', { class: 'addonlist' }, $('summary', {}, 'Addons: load others'));
+    const box = $('details', { class: 'addonlist' }, $('summary', {}, 'Load other addons'));
     const find = $('input', { placeholder: 'Find an addon...' });
     const list = $('div', { class: 'alist' }, 'Loading the list...');
-    const go = $('button', {}, 'Load the ticked addons');
+    const go = $('button', {}, 'Load checked addons');
     const say = $('div', { class: 'muted' });
-    box.append($('p', { class: 'muted' }, 'Everything in your WoW Forever AddOns folder and the app\'s Addons folder. Tick one or more and load them; it\'s like logging in with just those enabled.'), find, list, go, say);
+    box.append($('p', { class: 'muted' }, 'Everything in your WoW Forever AddOns folder and the app\'s Addons folder. Check the ones you want and load them. It\'s like logging in with just those enabled.'), find, list, go, say);
     let all = [];
     const draw = () => {
       const q = find.value.trim().toLowerCase();
@@ -1215,6 +1377,7 @@ function LiveStart() {
       for (const a of all) {
         if (q && !(a.title + ' ' + a.name).toLowerCase().includes(q)) continue;
         const cb = $('input', { type: 'checkbox' }); cb.checked = !!a.tick; cb.onchange = () => { a.tick = cb.checked; };
+        cb.style.width = 'auto';
         list.append($('label', { title: a.dir }, cb, ` ${a.title}`, $('span', { class: 'muted' }, ` ${a.version ? a.version + ', ' : ''}${a.where}`)));
       }
       if (!list.children.length) list.append($('div', { class: 'muted' }, 'No addon matches.'));
@@ -1226,12 +1389,12 @@ function LiveStart() {
     find.oninput = draw;
     go.onclick = () => {
       const dirs = all.filter(a => a.tick).map(a => a.dir);
-      if (!dirs.length) { say.textContent = 'Tick at least one addon.'; return; }
+      if (!dirs.length) { say.textContent = 'Check at least one addon.'; return; }
       say.textContent = 'Loading...';
       fetch('/load', { method: 'POST', body: JSON.stringify({ dirs }) }).then(r => r.json())
         .then(r => { if (r.error) say.textContent = 'Could not load: ' + r.error; else location.reload(); });
     };
-    ctl.append(box);
+    ctl.append(sec(null, box));
   }
   // How to connect an AI assistant or any other MCP client: the settings, with this copy's path.
   if (DATA.mcp && DATA.mcp.script) {
@@ -1239,31 +1402,55 @@ function LiveStart() {
     const pre = $('pre', { class: 'mcpcfg' }, json);
     const copy = $('button', {}, 'Copy the settings');
     copy.onclick = () => { navigator.clipboard.writeText(json).then(() => { copy.textContent = 'Copied'; setTimeout(() => copy.textContent = 'Copy the settings', 1500); }); };
-    ctl.append($('details', { class: 'mcp' },
-      $('summary', {}, 'Connect an AI assistant or other tool (MCP)'),
+    ctl.append(sec(null, $('details', { class: 'mcp' },
+      $('summary', {}, 'Connect an AI assistant (MCP)'),
       $('p', {}, 'Addon Mockery Forever is an MCP server: any MCP client (an AI assistant, an editor, your own tool) can load addons, read the screen, click, type and run commands here while you watch this page. Add this to your client\'s MCP servers (the file or settings page it uses for them), then restart the client:'),
       pre, copy,
-      $('p', { class: 'muted' }, 'It runs on this PC: the client starts it. It explains itself to the AI when it connects (and has a guide tool), so there\'s nothing else to hand over. The tools: guide, list_addons, load_addon, screen, click, type, command, event, escape, reload, stop. Other programs can also drive the game through this page\'s HTTP endpoints (see the README).')));
+      $('p', { class: 'muted' }, 'It runs on this PC: the client starts it. It explains itself to the AI when it connects (and has a guide tool), so there\'s nothing else to hand over. The tools: guide, list_addons, load_addon, screen, click, type, command, event, escape, reload, stop. Other programs can also drive the game through this page\'s HTTP endpoints (see the README).'))));
   }
-  if ((DATA.events || []).length) {
-    ctl.append($('h4', {}, 'Make something happen'));
-    for (const [label, name] of DATA.events) { const b = $('button', {}, label); b.onclick = () => LivePost('/event', { name }); ctl.append(b); }
+
+  // The log fills what's left: filter chips, Clear, and the status line under it.
+  const log = $('div', { id: 'livelog', class: 'livelog' });
+  const chips = $('div', { class: 'chips' });
+  for (const [label, f, tip] of [['All', '', 'Everything'], ['Errors', 'error', 'Lua errors and problems'], ['Stand-ins', 'stub', 'Game APIs the fake game made up answers for'], ['Reloads', 'reload', 'Each reload']]) {
+    const c = $('button', { title: tip, 'data-f': f }, label);
+    c.onclick = () => LogFilter(f);
+    if (!f) c.classList.add('on');
+    chips.append(c);
   }
   const clear = $('button', { class: 'logclear', title: 'Empty the log (new lines still come in)' }, 'Clear');
-  clear.onclick = () => { document.getElementById('livelog').innerHTML = ''; document.getElementById('logcount').textContent = '0'; };
-  ctl.append($('div', { id: 'livestatus', class: 'muted', style: 'font-size:12px' }, 'Connecting...'),
-    $('h4', { class: 'loghead' }, 'Log (', $('span', { id: 'logcount' }, '0'), ')', clear),
-    $('div', { id: 'livelog', class: 'livelog' }));
+  clear.onclick = () => { log.innerHTML = ''; document.getElementById('logcount').textContent = '0'; };
+  const logsec = $('div', { class: 'sec logsec' },
+    $('div', { class: 'loghead' }, $('h4', {}, 'Log (', $('span', { id: 'logcount' }, '0'), ')'), clear),
+    chips, log, $('div', { id: 'livestatus', class: 'muted' }, 'Connecting...'));
+  ctl.append(logsec);
+
+  // At the bottom: restart the app, and a small link for anyone who wants to chip in.
+  const restartBtn = $('button', { title: 'Restarts Addon Mockery Forever (after you update it). This page comes back by itself.' }, '⏻ Restart the app');
+  restartBtn.onclick = async () => {
+    LiveStatus('Restarting Addon Mockery Forever...');
+    LIVE_BUSY = true;
+    try { await fetch('/restart', { method: 'POST', body: '{}' }); } catch (e) {}
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 500));
+      if (i < 2) continue; // the old one is still letting go
+      try { const r = await fetch('/state'); if (r.ok) { location.reload(); return; } } catch (e) {}
+    }
+    LIVE_BUSY = false;
+    LiveStatus('It didn\'t come back. Start Addon Mockery Forever.exe again.');
+  };
+  ctl.append($('div', { class: 'sec foot' }, restartBtn,
+    $('a', { class: 'donate', href: 'https://donorbox.org/generalwrex', target: '_blank', rel: 'noopener', title: 'Addon Mockery Forever is free. If it saves you time, you can support it here.' }, '♥ Support Addon Mockery Forever')));
   aside.append(ctl);
   document.addEventListener('keydown', k => { if (k.key === 'Escape' && !LIVE_TYPING && document.activeElement.tagName !== 'INPUT') LivePost('/escape'); });
   const poll = async () => {
     if (!LIVE_BUSY && !LIVE_TYPING) {
       try { const r = await fetch('/tick', { method: 'POST', body: '{}' }); LiveDraw(await r.json(), false); }
-      catch (e) { LiveStatus('The fake game stopped (is addonmock.js --live still running?)'); }
+      catch (e) { LiveStatus('Lost the fake game. Is Addon Mockery Forever still running?'); }
     }
     setTimeout(poll, 1500);
   };
-  fetch('/state').then(r => r.json()).then(s => LiveDraw(s, true)).catch(() => LiveStatus('Can\'t reach the fake game.')).finally(() => setTimeout(poll, 1500));
+  fetch('/state').then(r => r.json()).then(s => LiveDraw(s, true)).catch(() => LiveStatus('Lost the fake game. Is Addon Mockery Forever still running?')).finally(() => setTimeout(poll, 1500));
 }
 
 // Sidebar: scenes grouped by their title without trailing numbers ("Setup step 3" -> "Setup step"),

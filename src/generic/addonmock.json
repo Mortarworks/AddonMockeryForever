@@ -1,17 +1,21 @@
 {
-  "mocks": ["frames.lua", "missing.lua", "api.lua"],
+  "mocks": ["frames.lua", "missing.lua", "api.lua", "encoding.lua", "xml.lua", "templates.lua"],
   "scenario": "start.lua",
   "live": "start.lua",
   "learnMissing": true,
   "liveEvents": [
-    ["Open bank", "BANKFRAME_OPENED"],
-    ["Close bank", "BANKFRAME_CLOSED"],
-    ["Open a vendor", "MERCHANT_SHOW"],
-    ["Close the vendor", "MERCHANT_CLOSED"],
-    ["Open mail", "MAIL_SHOW"],
-    ["Close mail", "MAIL_CLOSED"],
-    ["Open Auction House", "AUCTION_HOUSE_SHOW"],
-    ["Close Auction House", "AUCTION_HOUSE_CLOSED"]
+    ["Bank", "toggle-bank"],
+    ["Vendor", "toggle-vendor"],
+    ["Mailbox", "toggle-mail"],
+    ["Auction House", "toggle-auction"],
+    ["Character", "toggle-character"],
+    ["Bags", "toggle-bags"],
+    ["Spellbook", "toggle-spellbook"],
+    ["Talents", "toggle-talents"],
+    ["Quest log", "toggle-questlog"],
+    ["World map", "toggle-map"],
+    ["Social", "toggle-social"],
+    ["Game menu", "toggle-gamemenu"]
   ],
   "env": false
 }

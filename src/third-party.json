@@ -1,17 +1,24 @@
 {
-  "comment": "Other people's addons for the third-party check (node src/third-party.js). name = the folder in AddOns, run = slash commands to type after logging in, known = problems they have today (lower it when the fake game gets better), slow = only with --slow.",
+  "comment": "Other people's addons for the third-party check (node src/third-party.js). name = the folder in AddOns, with = other installed addons loaded together with it (plug-ins, a data addon; ## Dependencies load by themselves), run = slash commands to type after logging in, known = problems they have today (lower it when the fake game gets better), slow = only with --slow, node = extra node options (a bigger heap).",
   "addons": [
     { "name": "WowSimsExporter", "run": ["/wse options", "/wse"], "known": 0 },
-    { "name": "Titan", "known": 7 },
+    { "name": "Titan", "known": 0, "run": ["/titan"] },
     { "name": "Teleportal", "known": 0 },
     { "name": "DisenchanterPlus", "known": 0 },
     { "name": "ForeverDungeonJournal", "known": 0 },
     { "name": "ProfessionMaster", "known": 0 },
     { "name": "SentiCurse", "known": 0 },
     { "name": "ScreenshotMode", "known": 0 },
-    { "name": "Bagnon", "known": 2 },
-    { "name": "Questie", "known": 2 },
-    { "name": "Auctionator", "known": 1 },
-    { "name": "BetterBags", "known": 7, "slow": true }
+    { "name": "Bagnon", "known": 0 },
+    { "name": "Questie", "known": 0, "with": ["QuestieDB"] },
+    { "name": "Auctionator", "known": 0 },
+    { "name": "BetterBags", "known": 1, "slow": true },
+    { "name": "TitanAlts", "with": ["TitanAmmo", "TitanAttributesMulti", "TitanBag", "TitanClock", "TitanCurrenciesMulti", "TitanFarmBuddy", "TitanGold", "TitanLocation", "TitanLootType", "TitanMailClassic", "TitanPerformance", "TitanPost", "TitanProfessionsMulti", "TitanReagents", "TitanRegen", "TitanRepair", "TitanReputations", "TitanSpacer", "TitanTrashCash", "TitanUI", "TitanVolume", "TitanWeaponSkills", "TitanXP", "TitanPanelXPP"], "run": ["/titan"], "known": 0 },
+    { "name": "TitanClassic", "known": 0 },
+    { "name": "BagBrother", "known": 0 },
+    { "name": "Bagnon_Config", "with": ["Bagnon_Bank", "Bagnon_GuildBank"], "run": ["/bagnon", "/bagnon config"], "known": 0 },
+    { "name": "QuestieDB", "known": 0 },
+    { "name": "QuestieTrace", "run": ["/qlt"], "known": 0 },
+    { "name": "ZygorGuidesViewerForever", "known": 0 }
   ]
 }

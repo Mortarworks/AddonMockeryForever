@@ -8,13 +8,18 @@ WOW_PROJECT_WRATH_CLASSIC, WOW_PROJECT_CATACLYSM_CLASSIC, WOW_PROJECT_CAMELOT, W
 WOW_PROJECT_ID = WOW_PROJECT_CAMELOT
 LE_EXPANSION_CLASSIC, LE_EXPANSION_BURNING_CRUSADE, LE_EXPANSION_WRATH_OF_THE_LICH_KING, LE_EXPANSION_CATACLYSM = 0, 1, 2, 3
 LE_EXPANSION_MISTS_OF_PANDARIA, LE_EXPANSION_WARLORDS_OF_DRAENOR, LE_EXPANSION_LEGION, LE_EXPANSION_BATTLE_FOR_AZEROTH = 4, 5, 6, 7
-LE_EXPANSION_SHADOWLANDS, LE_EXPANSION_DRAGONFLIGHT, LE_EXPANSION_WAR_WITHIN = 8, 9, 10
+LE_EXPANSION_SHADOWLANDS, LE_EXPANSION_DRAGONFLIGHT, LE_EXPANSION_WAR_WITHIN, LE_EXPANSION_MIDNIGHT = 8, 9, 10, 11
 -- Classic content (a guess until checked in game with /dump LE_EXPANSION_LEVEL_CURRENT).
 LE_EXPANSION_LEVEL_CURRENT = LE_EXPANSION_CLASSIC
 MAX_PLAYER_LEVEL = MAX_PLAYER_LEVEL or 60
 
 -- Colors (the game builds these from its GlobalColor table).
-local function C(name, r, g, b) if rawget(_G, name) == nil and CreateColor then _G[name] = CreateColor(r, g, b, 1) end end
+-- Like the game's color manager, each color also gets its NAME_CODE markup ("|cffffff99").
+local function C(name, r, g, b)
+  if rawget(_G, name) == nil and CreateColor then _G[name] = CreateColor(r, g, b, 1) end
+  local c = rawget(_G, name)
+  if rawget(_G, name .. "_CODE") == nil and type(c) == "table" and c.GenerateHexColorMarkup then _G[name .. "_CODE"] = c:GenerateHexColorMarkup() end
+end
 C("NORMAL_FONT_COLOR", 1, 0.82, 0); C("HIGHLIGHT_FONT_COLOR", 1, 1, 1); C("RED_FONT_COLOR", 1, 0.125, 0.125)
 C("DIM_RED_FONT_COLOR", 0.8, 0.1, 0.1); C("GREEN_FONT_COLOR", 0.098, 1, 0.098); C("GRAY_FONT_COLOR", 0.5, 0.5, 0.5)
 C("LIGHTGRAY_FONT_COLOR", 0.75, 0.75, 0.75); C("DISABLED_FONT_COLOR", 0.5, 0.5, 0.5); C("YELLOW_FONT_COLOR", 1, 1, 0)

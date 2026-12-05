@@ -76,11 +76,12 @@ local function Collect(roots)
           tile = o._backdrop.tile, tileSize = o._backdrop.tileSize, insets = o._backdrop.insets } or nil,
         tc = rawget(o, "_tc"), role = rawget(o, "_role"), wrap = rawget(o, "_wrap"),
         fontfile = rawget(o, "_fontfile"), fsize = rawget(o, "_fsize"),
-        screenpart = rawget(o, "_screenpart") or nil, justifyV = rawget(o, "_justifyV"), sized = o._kind == "FontString" and HasWidth(o) or nil, nowrap = rawget(o, "_nowrap"), maxlines = rawget(o, "_maxlines"),
+        screenpart = rawget(o, "_screenpart") or nil, justifyV = rawget(o, "_justifyV"), sized = o._kind == "FontString" and HasWidth(o) or nil, nowrap = rawget(o, "_nowrap"), maxlines = rawget(o, "_maxlines"), multiline = rawget(o, "_multiline"),
         bdbg = rawget(o, "_bdbg"), bdedge = rawget(o, "_bdedge"), barcolor = rawget(o, "_barcolor"),
         value = rawget(o, "_value"), max = rawget(o, "_max"), desat = rawget(o, "_desat") or false, alpha = rawget(o, "_alpha"),
         template = rawget(o, "_template"), input = rawget(o, "_input") or false, vcolor = rawget(o, "_vcolor"),
         atlas = rawget(o, "_atlas"), scrollbar = rawget(o, "_uiScrollBar") or nil,
+        blizz = rawget(o, "_blizz") or nil, portraitTex = rawget(o, "_portraitTex"), noPortrait = rawget(o, "_noPortrait"),
         pdisabled = rawget(o, "_parent") and o._parent._enabled == false or false,
         pchecked = rawget(o, "_parent") and rawget(o._parent, "_checked") or false }
     end
@@ -280,7 +281,10 @@ function LiveType(id, text, enter)
   local o = LIVE_BY_ID[tonumber(id)]
   if not o then return end
   Try("typing", function()
-    o:SetText(text or "")
+    MOCK_TYPING = o
+    local ok, err = pcall(o.SetText, o, text or "")
+    MOCK_TYPING = nil
+    if not ok then error(err, 0) end
     if enter and enter ~= "" and Scripts(o).OnEnterPressed then Scripts(o).OnEnterPressed(o) end
   end)
   Settle()
@@ -307,6 +311,8 @@ end
 
 -- Close everything that's open (Escape).
 function LiveEscape()
+  -- The generic game has the game's own Escape (game-panels.lua): close what's open, else the game menu.
+  if rawget(_G, "GameMenuFrame_EscapePressed") and ToggleGameMenu then Try("Escape", ToggleGameMenu) Settle() return end
   for i = #(UISpecialFrames or {}), 1, -1 do
     local f = rawget(_G, UISpecialFrames[i])
     if f and f:IsShown() then f:Hide(); Settle(); return end
