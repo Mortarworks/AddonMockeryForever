@@ -41,7 +41,8 @@ TIPS
 - Don't guess game facts: Forever differs from both retail and vanilla. Check the API in the screen's notes or ask the user.
 - The user can Shift+drag windows on the page, pick a background, and take screenshots there; you see their clicks as changes in screen.
 - One fake game per port. If load_addon says the port is busy, a game is already running (maybe the user's own); ask before stopping it.
-- Only the user's own addons and test folders are touched: the app reads the WoW install, it never changes it, and WoW doesn't need to run.`;
+- Only the user's own addons and test folders are touched: the app reads the WoW install, it never changes it, and WoW doesn't need to run.
+- Help and chat: the Mortarworks Discord, https://discord.gg/FcyJtQF74K (Addon Mockery Forever has its own #help and #bugs). Bugs can also go to GitHub Issues: https://github.com/Mortarworks/AddonMockeryForever/issues`;
 
 const TOOLS = [
   { name: 'guide', description: 'How to use Addon Mockery Forever well: the work loop, reading the screen, what problems and stand-ins mean, tips. Read it once before starting.',
@@ -154,7 +155,7 @@ async function handle(line) {
   try { m = JSON.parse(line); } catch (e) { return; }
   const reply = result => send({ jsonrpc: '2.0', id: m.id, result });
   if (m.method === 'initialize') return reply({ protocolVersion: m.params && m.params.protocolVersion || '2025-06-18', capabilities: { tools: {} },
-    serverInfo: { name: 'addon-mockery', version: '0.3.2' },
+    serverInfo: { name: 'addon-mockery', version: '0.4.0' },
     instructions: GUIDE_SHORT });
   if (m.method === 'tools/list') return reply({ tools: TOOLS });
   if (m.method === 'tools/call') {

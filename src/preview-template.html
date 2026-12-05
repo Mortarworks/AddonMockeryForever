@@ -1440,6 +1440,7 @@ function LiveStart() {
     LiveStatus('It didn\'t come back. Start Addon Mockery Forever.exe again.');
   };
   ctl.append($('div', { class: 'sec foot' }, restartBtn,
+    $('a', { class: 'donate', href: 'https://discord.gg/FcyJtQF74K', target: '_blank', rel: 'noopener', title: 'Help, bugs and chat: the Mortarworks Discord (Addon Mockery Forever has its own #help and #bugs)' }, 'Discord: help and chat'),
     $('a', { class: 'donate', href: 'https://donorbox.org/generalwrex', target: '_blank', rel: 'noopener', title: 'Addon Mockery Forever is free. If it saves you time, you can support it here.' }, '♥ Support Addon Mockery Forever')));
   aside.append(ctl);
   document.addEventListener('keydown', k => { if (k.key === 'Escape' && !LIVE_TYPING && document.activeElement.tagName !== 'INPUT') LivePost('/escape'); });

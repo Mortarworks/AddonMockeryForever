@@ -1,6 +1,6 @@
 {
   "name": "addonmock",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "private": true,
   "description": "A fake WoW Forever game client for building addons: test runs, a live page, an MCP server.",
   "main": "addonmock.js",

@@ -414,6 +414,14 @@ The frame mock must record `_shown`, `_regions`, `_children`, `_kind` and `_name
   covers text, a texture or another frame there (not one drawn above it), is a problem.
 - `Problem(text)` adds a problem. `OUTPUT_PROBLEMS` and `OUTPUT_CHAT` ("\n"-joined) are read too.
 
+## Help and chat
+
+Come hang out on the Mortarworks Discord: https://discord.gg/FcyJtQF74K. Addon Mockery Forever has
+its own section there with #help and #bugs (when you join, Discord asks which of my addons you use
+and shows you their sections). Bugs can also go to
+[GitHub Issues](https://github.com/Mortarworks/AddonMockeryForever/issues). I'm generalwrex (Natop
+in game).
+
 ## Support
 
 Addon Mockery Forever is free and open source. If it saves you time, you can support it at
