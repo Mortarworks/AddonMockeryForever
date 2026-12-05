@@ -314,7 +314,10 @@ The frame mock must record `_shown`, `_regions`, `_children`, `_kind` and `_name
 `Rect(o)`. `src\generic\frames.lua` does; copy it to start a new addon. In a scenario:
 
 - `Snap(title, note, roots, extra)` records a scene, and `ShownWindows()` gives everything on screen.
-  `extra.before/bags/moves` adds a bags before/after section.
+  `extra.before/bags/moves` adds a bags before/after section. Every `Snap` also checks the
+  scroll bars of `UIPanelScrollFrameTemplate` scroll frames (laid out like the game's: outside
+  the frame's right edge, 16 wide, buttons past its ends): one that sticks out of its window, or
+  covers text, a texture or another frame there (not one drawn above it), is a problem.
 - `Problem(text)` adds a problem. `OUTPUT_PROBLEMS` and `OUTPUT_CHAT` ("\n"-joined) are read too.
 
 ## Support

@@ -845,6 +845,15 @@ function Stage(scene) {
     if ((f.depth === 0 || f.portrait) && GameFramed(f)) { add(FrameBack(svg, f, b), f); portraits.push([f, b]); continue; }
     if (f.depth === 0 && f.kind === 'Frame' && FR().top && !f.template && !f.bd) continue;
     if (f.depth === 0 && f.kind === 'Frame' || f.portrait) { add(Window(svg, b, f), f); if (f.portrait) portraits.push([f, b]); continue; }
+    // UIPanelScrollFrameTemplate's bar: in game only its buttons and knob show (drawn from their
+    // own textures). Without the game's art, a plain track with arrows stands in.
+    if (f.kind === 'Slider' && f.scrollbar && !(ART && ART.real)) {
+      svg.append(add(S('rect', { x: b.x, y: b.y - 16, width: b.width, height: b.height + 32, rx: 3, fill: '#0b0b0b', stroke: '#6a5a3a', 'stroke-width': 1 }), f));
+      const cx = b.x + b.width / 2;
+      svg.append(S('path', { d: `M${cx - 5} ${b.y - 4} L${cx} ${b.y - 11} L${cx + 5} ${b.y - 4} Z M${cx - 5} ${b.y + b.height + 4} L${cx} ${b.y + b.height + 11} L${cx + 5} ${b.y + b.height + 4} Z`, fill: '#ffd100' }));
+      svg.append(S('rect', { x: b.x + 2, y: b.y + 1, width: b.width - 4, height: Math.min(22, b.height - 2), rx: 2, fill: '#8a7a5a' }));
+      continue;
+    }
     if (f.kind === 'ScrollFrame' || f.kind === 'Slider') continue;
     if (f.header) { svg.append(add(S('rect', { ...b, rx: 3, fill: 'url(#bronze)', stroke: '#8a6a32' }), f)); continue; }
     if (f.kind === 'Button' && /UIPanelCloseButton/.test(f.template || '') || f.text === 'X') {

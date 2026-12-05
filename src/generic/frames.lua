@@ -146,6 +146,26 @@ function Obj:HasFocus() return false end
 function Obj:IsMouseOver() return false end
 function Obj:GetFrameLevel() return self._level or 1 end
 function Obj:SetFrameLevel(l) self._level = l end
+-- Strata: set or taken from the parent, like the game (used by the scroll bar check).
+function Obj:SetFrameStrata(s) self._strata = s end
+function Obj:GetFrameStrata()
+  local o = self
+  while o do local s = rawget(o, "_strata") if s then return s end o = rawget(o, "_parent") end
+  return "MEDIUM"
+end
+function Obj:SetToplevel(v) self._toplevel = v and true or nil end
+-- Where o draws: strata rank, then level (one above its parent unless set), like the game.
+local STRATA_RANK = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
+function MockDrawOrder(o)
+  local level, x = nil, o
+  local up = 0
+  while x do
+    local l = rawget(x, "_level")
+    if l then level = l + up break end
+    up = up + 1; x = rawget(x, "_parent")
+  end
+  return STRATA_RANK[o:GetFrameStrata()] or 3, level or up
+end
 -- Text metrics. With the game's fonts (MOCK_FONT_WIDTHS, real letter widths read from your install)
 -- the size and wrapping match what the page draws; without them, 6 px per letter at 12 px.
 function FontSizeOf(o)
@@ -388,6 +408,63 @@ local function Template(f, template)
   if template:find("CharacterStatFrameCategoryTemplate") then f.Title = new("FontString", f); f.Title:SetPoint("CENTER") end
   if template:find("BackdropTemplate") then f.SetBackdrop = function(self, b) self._backdrop = b end end
   if template:find("InputBoxTemplate") then f._input = true end
+  -- UIPanelScrollFrameTemplate (and the Input/Faux ones built on it), as in the game's
+  -- SecureScrollTemplates.xml: the ScrollBar hangs OUTSIDE the frame's right edge, 16 wide,
+  -- TOPLEFT at TOPRIGHT +6,-16 and BOTTOMLEFT at BOTTOMRIGHT +6,+16, its 18x16 up/down buttons
+  -- just past its ends and the knob (18x24) at the top.
+  if template:find("UIPanelScrollFrameTemplate") or template:find("UIPanelInputScrollFrameTemplate") or template:find("FauxScrollFrameTemplate") then
+    local n = f._name
+    local bar = new("Slider", f, n and n .. "ScrollBar")
+    bar._uiScrollBar = true
+    bar:SetWidth(16)
+    bar:SetPoint("TOPLEFT", f, "TOPRIGHT", 6, -16)
+    bar:SetPoint("BOTTOMLEFT", f, "BOTTOMRIGHT", 6, 16)
+    bar:SetMinMaxValues(0, 0); bar:SetValue(0)
+    local function Arrow(key, dir, point, relPoint)
+      local b = new("Button", bar, n and n .. "ScrollBar" .. key)
+      b:SetSize(18, 16)
+      b:SetPoint(point, bar, relPoint)
+      local base = "Interface\\Buttons\\UI-ScrollBar-Scroll" .. dir .. "Button-"
+      b:SetNormalTexture(base .. "Up"); b:SetPushedTexture(base .. "Down")
+      b:SetDisabledTexture(base .. "Disabled"); b:SetHighlightTexture(base .. "Highlight")
+      b.Normal = b:GetNormalTexture(); b.Pushed = b:GetPushedTexture()
+      b.Disabled = b:GetDisabledTexture(); b.Highlight = b:GetHighlightTexture()
+      -- like UIPanelScrollBarScrollUp/DownButton_OnClick: half the frame's height per click
+      b._scripts.OnClick = function()
+        local step = (rawget(f, "scrollStep") or f:GetHeight() / 2) * (dir == "Up" and -1 or 1)
+        f:SetVerticalScroll(math.max(0, math.min(f:GetVerticalScrollRange(), f:GetVerticalScroll() + step)))
+      end
+      bar[key] = b
+      return b
+    end
+    Arrow("ScrollUpButton", "Up", "BOTTOM", "TOP")
+    Arrow("ScrollDownButton", "Down", "TOP", "BOTTOM")
+    local thumb = new("Texture", bar, n and n .. "ScrollBarThumbTexture")
+    thumb._tex = "Interface\\Buttons\\UI-ScrollBar-Knob"; thumb._tc = { 0.20, 0.80, 0.125, 0.875 }
+    thumb:SetSize(18, 24); thumb:SetPoint("TOP", bar, "TOP", 0, 0)
+    thumb._role = "ThumbTexture"; rawset(bar, "_partThumbTexture", thumb)
+    bar.ThumbTexture = thumb
+    f.ScrollBar = bar
+  end
+end
+-- Scrolling: the offset is kept; the scroll child moves up by it (its top-left anchor on the frame).
+function Obj:SetVerticalScroll(v)
+  self._vscroll = v or 0
+  local c = rawget(self, "_child")
+  local p = c and c._points[1]
+  if p and p.rel == self then
+    -- the child's own offset, from before any scrolling, plus the scroll
+    if rawget(c, "_baseY") == nil or p ~= rawget(c, "_basePoint") then rawset(c, "_baseY", p.y); rawset(c, "_basePoint", p) end
+    p.y = c._baseY + self._vscroll
+  end
+  local fn = self._scripts.OnVerticalScroll
+  if fn then fn(self, self._vscroll) end
+end
+function Obj:GetVerticalScroll() return rawget(self, "_vscroll") or 0 end
+function Obj:GetVerticalScrollRange()
+  local c = rawget(self, "_child")
+  if not c then return 0 end
+  return math.max(0, c:GetHeight() - self:GetHeight())
 end
 function CreateFrame(kind, name, parent, template)
   local f = new(kind, parent or UIParent, name)

@@ -80,7 +80,7 @@ local function Collect(roots)
         bdbg = rawget(o, "_bdbg"), bdedge = rawget(o, "_bdedge"), barcolor = rawget(o, "_barcolor"),
         value = rawget(o, "_value"), max = rawget(o, "_max"), desat = rawget(o, "_desat") or false, alpha = rawget(o, "_alpha"),
         template = rawget(o, "_template"), input = rawget(o, "_input") or false, vcolor = rawget(o, "_vcolor"),
-        atlas = rawget(o, "_atlas"),
+        atlas = rawget(o, "_atlas"), scrollbar = rawget(o, "_uiScrollBar") or nil,
         pdisabled = rawget(o, "_parent") and o._parent._enabled == false or false,
         pchecked = rawget(o, "_parent") and rawget(o._parent, "_checked") or false }
     end
@@ -102,8 +102,120 @@ function ShownWindows()
   return list
 end
 
+-- UIPanelScrollFrameTemplate's ScrollBar hangs outside its scroll frame (see frames.lua), so it can
+-- land on whatever sits right of the list. For each shown one: report it sticking out of its window,
+-- and covering text, a texture or another frame of that window. Once per scroll bar and thing.
+local SCROLL_SEEN = {}
+
+local function Within(a, l, r, t, b) return a.l <= l + 1 and a.r >= r - 1 and a.t >= t - 1 and a.b <= b + 1 end
+local function CheckScrollBars(root, where)
+  if not (root and root.IsVisible and root:IsVisible()) then return end
+  local bars, all = {}, {}
+  local function Walk(o, inside)
+    if not rawget(o, "_shown") then return end
+    all[#all + 1] = o
+    if rawget(o, "_uiScrollBar") then bars[#bars + 1] = o end
+    for _, x in ipairs(rawget(o, "_regions") or {}) do Walk(x) end
+    for _, c in ipairs(rawget(o, "_children") or {}) do Walk(c) end
+  end
+  Walk(root)
+  if #bars == 0 then return end
+  local RL, RR, RT, RB = Rect(root)
+  for _, bar in ipairs(bars) do
+    local l, r, t, b = Rect(bar)
+    if l then
+      -- the bar with its buttons
+      for _, k in ipairs({ "ScrollUpButton", "ScrollDownButton" }) do
+        local x = rawget(bar, k)
+        if x and rawget(x, "_shown") then
+          local xl, xr, xt, xb = Rect(x)
+          if xl then l, r, t, b = math.min(l, xl), math.max(r, xr), math.max(t, xt), math.min(b, xb) end
+        end
+      end
+      local scroll = bar._parent
+      -- the bar's window: the root, or, when the root fills the screen (a canvas or overlay rather
+      -- than a window), the frame right under it that holds the bar
+      local win, chain = root, {}
+      do local y = bar while y and y ~= root do table.insert(chain, 1, y) y = rawget(y, "_parent") end end
+      for _, y in ipairs(chain) do
+        local wl, wr, wt, wb = Rect(win)
+        if not (wl and wr - wl >= 1700 and wt - wb >= 950) or y == scroll then break end
+        win = y
+      end
+      local function InWin(o)
+        if win == root then return true end
+        local y = o
+        while y do if y == win then return true end y = rawget(y, "_parent") end
+      end
+      local sname = Label(scroll) or rawget(scroll, "_name") or ("a scroll frame (" .. tostring(rawget(scroll, "_template")) .. ")")
+      local skip = {}
+      local x = bar
+      while x do skip[x] = true; x = rawget(x, "_parent") end -- the bar and every frame it sits in
+      local function Under(o) -- inside the scroll frame (clipped to it, so never under the bar)
+        local y = o
+        while y do if y == scroll then return true end y = rawget(y, "_parent") end
+      end
+      local function Report(key, text)
+        key = tostring(bar) .. key
+        if SCROLL_SEEN[key] then return end
+        SCROLL_SEEN[key] = true
+        Problem(where .. ": " .. text)
+      end
+      local RL, RR, RT, RB = Rect(win)
+      -- (only when the scroll frame itself is inside: otherwise the frame is what's misplaced)
+      local sl, sr, st, sb = Rect(scroll)
+      local frameIn = sl and RL and sl >= RL - 1 and sr <= RR + 1 and st <= RT + 1 and sb >= RB - 1
+      if frameIn and (l < RL - 1 or r > RR + 1 or t > RT + 1 or b < RB - 1) then
+        Report("out", ("the scroll bar of %s sticks out of its window (%d,%d,%d,%d) of (%d,%d,%d,%d)"):format(sname, l, r, t, b, RL, RR, RT, RB))
+      end
+      for _, o in ipairs(all) do
+        if not skip[o] and not Under(o) and InWin(o) then
+          local kind = rawget(o, "_kind")
+          local ol, or_, ot, ob = Rect(o)
+          local hits = ol and math.min(r, or_) - math.max(l, ol) > 1 and math.min(t, ot) - math.max(b, ob) > 1
+          local counts = false
+          if hits then
+            local box = { l = ol, r = or_, t = ot, b = ob }
+            if kind == "FontString" then counts = (rawget(o, "_text") or "") ~= ""
+            elseif kind == "Texture" then
+              local c = rawget(o, "_color")
+              counts = (rawget(o, "_tex") or rawget(o, "_atlas") or (c and (c[4] or 1) > 0.02)) and not Within(box, l, r, t, b) and true or false
+              if rawget(o, "_role") then counts = false end -- a button's own art: the button is checked
+            elseif kind ~= "MaskTexture" then
+              -- frames that hold the bar's spot entirely are backgrounds/containers; a plain frame with
+              -- no backdrop draws nothing (what's in it is checked on its own)
+              counts = not Within(box, l, r, t, b) and (kind ~= "Frame" or rawget(o, "_backdrop") ~= nil)
+            end
+          end
+          if counts and MockDrawOrder then
+            -- something drawn above the bar (a higher strata or frame level) covers it on purpose: a pop-up
+            local owner = (kind == "FontString" or kind == "Texture") and rawget(o, "_parent") or o
+            local s1, l1 = MockDrawOrder(bar)
+            local s2, l2 = MockDrawOrder(owner)
+            if s2 > s1 or (s2 == s1 and l2 > l1) then counts = false end
+          end
+          if counts and MOCK_DEBUG_PATHS then
+            local path, y = {}, o
+            while y do table.insert(path, 1, (rawget(y, "_name") or rawget(y, "_kind")) .. (Label(y) and ("'" .. Label(y):sub(1, 12) .. "'") or "")) y = rawget(y, "_parent") end
+            Problem("PATH " .. table.concat(path, " > "))
+            path, y = {}, bar
+            while y do table.insert(path, 1, (rawget(y, "_name") or rawget(y, "_kind"))) y = rawget(y, "_parent") end
+            Problem("BAR  " .. table.concat(path, " > "))
+          end
+          if counts then
+            Report(tostring(o), ("the scroll bar of %s (%d,%d,%d,%d) covers %s %q (%d,%d,%d,%d)"):format(sname, l, r, t, b,
+              kind, Label(o) or rawget(o, "_name") or "?", ol, or_, ot, ob))
+          end
+        end
+      end
+    end
+  end
+end
+function CheckScrollBarsIn(roots, where) for _, root in ipairs(roots or {}) do CheckScrollBars(root, where) end end
+
 ---Record a scene for the preview page.
 function Snap(title, note, roots, extra)
+  CheckScrollBarsIn(roots, title)
   local chat = {}
   for i, line in ipairs(CHAT) do chat[i] = line end
   local s = { title = title, note = note, frames = Collect(roots), chat = chat }
